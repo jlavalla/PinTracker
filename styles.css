@@ -306,3 +306,97 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .medsub { display: flex; gap: 10px; padding-left: 44px; padding-right: 44px; }
 .medsub label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .medsub input { min-height: 42px; padding: 8px 10px; }
+
+/* Tab bar */
+.tabbar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+}
+.tabbar[hidden] { display: none; }
+.tabbar a {
+  flex: 1;
+  max-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+}
+.tabbar a svg { width: 24px; height: 24px; }
+.tabbar a[aria-current="page"] { color: var(--accent); }
+body.has-tabs main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+body.has-tabs #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+.linkbtn { display: grid; place-items: center; text-decoration: none; }
+
+/* Stat tiles */
+.stats { display: flex; gap: 10px; margin: 8px 0 14px; }
+.stat {
+  flex: 1;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 12px 12px 10px;
+}
+.stat-label { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-value { font-size: 24px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat-unit { font-size: 14px; font-weight: 600; color: var(--muted); }
+.stat-sub { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-sub a { color: var(--accent); }
+
+/* Chart */
+.chart-panel { padding: 4px 12px 10px; }
+.chart-panel h2 { margin-left: 4px; }
+.chart { position: relative; height: 190px; touch-action: pan-y; }
+.chart svg { display: block; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart .ax { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .pt { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+.chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .hit { fill: transparent; cursor: crosshair; }
+.chart .tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 10px;
+  padding: 5px 9px;
+  font-size: 13px;
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.chart .tip span { font-size: 11px; opacity: 0.8; }
+.chart .tip[hidden] { display: none; }
+.chart-empty { text-align: center; padding-top: 70px; }
+
+.metric-chips { margin: 8px 0 4px; }
+
+/* Slim cards for weight / measurements */
+.card.slim { padding: 14px 16px; }
+.card.slim .meta { margin-top: 6px; }
+.mgrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px 10px;
+  margin-top: 10px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.mgrid span { display: block; font-size: 11px; color: var(--muted); }
+.mgrid .sel { color: var(--accent); font-weight: 700; }
+.mform { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
