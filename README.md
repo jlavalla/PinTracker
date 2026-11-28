@@ -3,8 +3,9 @@
 A small web app for logging peptide injections (date, medication, dose, site, notes), weight with BMI, and body measurements. It has no server and no build step. Your data stays in your phone's browser.
 
 ## Screens
-A tab bar at the bottom switches between Shots, Weight, Measure and Settings.
+A tab bar at the bottom switches between Home, Shots, Weight, Measure and Settings.
 
+- **Home**: the landing page. One card each for shots (next due date and site, last shot, total shots, days since the last one, current dose), weight (current weight, change since the previous weigh-in, a small trend line, BMI, change since your first weigh-in) and measurements (waist, hip and chest with their change since your first entry). Tap a card to open its tab, or tap + to add an entry.
 - **All Dose Logs** (home): a history of every shot, newest first and grouped by month, with titles numbered per medication ("4th Compounded Tirzepatide shot"). A banner at the top shows when the next shot is due and which site is next. Tap a shot to edit or delete it.
 - **Log a Shot** (+): the form starts filled with today's date, your default medication and its dose, and the next site in your rotation. Picking a different medication fills in that medication's dose.
 - **Weight**: date and weight in lb. Shows the current weight, BMI (calculated from your height in Settings), change since your first weigh-in, a trend chart (tap it to read a value), and every weigh-in with its change from the one before.

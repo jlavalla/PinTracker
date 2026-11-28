@@ -23,6 +23,8 @@
     star: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
     scale: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/></svg>',
     ruler: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
     starOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'
   };
 
@@ -271,7 +273,7 @@
   // ---------- New / edit log ----------
   function renderForm(id) {
     var existing = id ? state.logs.filter(function (l) { return l.id === id; })[0] : null;
-    if (id && !existing) { go("#/"); return; }
+    if (id && !existing) { go("#/shots"); return; }
     var dm = defaultMed();
     var log = existing ? Object.assign({}, existing) : {
       date: todayISO(),
@@ -287,7 +289,7 @@
     if (log.site && sites.indexOf(log.site) === -1) sites.push(log.site);
 
     var html = topbar(existing ? "Edit Shot" : "Log a Shot",
-      '<a class="iconbtn" href="#/" aria-label="Back">' + I.back + "</a>", "");
+      '<a class="iconbtn" href="#/shots" aria-label="Back">' + I.back + "</a>", "");
 
     html += '<form id="logform" autocomplete="off">';
     html += '<div class="panel">';
@@ -373,7 +375,7 @@
       }
       save();
       toast(existing ? "Shot updated" : "Shot logged");
-      go("#/");
+      go("#/shots");
     });
 
     var del = document.getElementById("del");
@@ -382,7 +384,7 @@
       state.logs = state.logs.filter(function (l) { return l.id !== existing.id; });
       save();
       toast("Shot deleted");
-      go("#/");
+      go("#/shots");
     });
   }
 
@@ -672,7 +674,8 @@
 
   // ---------- Tab bar ----------
   var TABS = [
-    { id: "shots", href: "#/", label: "Shots", icon: "syringe" },
+    { id: "home", href: "#/", label: "Home", icon: "home" },
+    { id: "shots", href: "#/shots", label: "Shots", icon: "syringe" },
     { id: "weight", href: "#/weight", label: "Weight", icon: "scale" },
     { id: "measure", href: "#/measure", label: "Measure", icon: "ruler" },
     { id: "settings", href: "#/settings", label: "Settings", icon: "gear" }
@@ -907,11 +910,97 @@
     });
   }
 
+  // ---------- Home dashboard ----------
+  function sparkline(vals) {
+    if (vals.length < 2) return "";
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), span = hi - lo || 1;
+    var pts = vals.map(function (v, i) {
+      return (i / (vals.length - 1) * 100).toFixed(2) + "," + (4 + (1 - (v - lo) / span) * 40).toFixed(2);
+    }).join(" ");
+    return '<svg class="spark" viewBox="0 0 100 48" preserveAspectRatio="none" aria-hidden="true">' +
+      '<polyline points="' + pts + '" vector-effect="non-scaling-stroke"/></svg>';
+  }
+  function signed(n, d) { return (n < 0 ? "−" : n > 0 ? "+" : "") + num(Math.abs(n), d); }
+  function dashHead(title, icon, listHref, addHref, addLabel) {
+    return '<div class="dash-head"><a href="' + listHref + '">' + I[icon] + "<span>" + esc(title) + "</span>" + I.chevron + "</a>" +
+      '<a class="dash-add" href="' + addHref + '" aria-label="' + esc(addLabel) + '">' + I.plus + "</a></div>";
+  }
+  function mini(label, value, sub) {
+    return '<div class="mini"><div class="mini-label">' + esc(label) + '</div><div class="mini-value">' + esc(value) + "</div>" +
+      (sub ? '<div class="mini-sub">' + esc(sub) + "</div>" : "") + "</div>";
+  }
+
+  function renderDashboard() {
+    var html = topbar("Overview", "", "");
+    html += '<p class="dash-date">' + esc(new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })) + "</p>";
+
+    // Shots
+    var last = lastLog();
+    html += '<section class="dash">' + dashHead("Shots", "syringe", "#/shots", "#/new", "Log a shot");
+    if (last) {
+      var nums = shotNumbers();
+      html += renderBanner() +
+        '<a class="dash-body" href="#/log/' + encodeURIComponent(last.id) + '"><div class="dash-k">Last shot</div>' +
+        '<div class="dash-title">' + esc(ordinal(nums[last.id]) + " " + last.med) + "</div>" +
+        '<div class="dash-sub">' + esc(fmtMg(last.mg) + (last.site ? " · " + last.site : "") + " · " + fmtDate(last.date)) + "</div></a>" +
+        '<div class="minis">' + mini("Total shots", String(state.logs.length)) +
+        mini("Days since", String(Math.max(0, daysBetween(last.date, todayISO())))) +
+        mini("Current dose", fmtMg(last.mg)) + "</div>";
+    } else {
+      html += '<p class="dash-empty">No shots yet. <a href="#/new">Log your first shot</a></p>';
+    }
+    html += "</section>";
+
+    // Weight
+    var ws = byDate(state.weights, false);
+    html += '<section class="dash">' + dashHead("Weight", "scale", "#/weight", "#/weight/new", "Add weigh-in");
+    if (ws.length) {
+      var lw = ws[ws.length - 1], fw = ws[0], pw = ws[ws.length - 2], b = bmi(lw.lb);
+      html += '<a class="dash-body dash-split" href="#/weight"><div>' +
+        '<div class="dash-big">' + esc(num(lw.lb, 1)) + '<span class="stat-unit"> lb</span></div>' +
+        '<div class="dash-sub">' + esc(fmtDate(lw.date)) + (pw ? " · " + esc(delta(lw.lb - pw.lb, 1, "lb")) + " vs previous" : "") + "</div></div>" +
+        sparkline(ws.slice(-20).map(function (w) { return w.lb; })) + "</a>" +
+        '<div class="minis">' +
+        mini("BMI", b ? num(b, 1) : "—", b ? bmiClass(b) : "set height") +
+        mini("Change", ws.length > 1 ? signed(lw.lb - fw.lb, 1) + " lb" : "—", ws.length > 1 ? "since " + shortDate(fw.date) : "") +
+        mini("Weigh-ins", String(ws.length)) + "</div>";
+    } else {
+      html += '<p class="dash-empty">No weigh-ins yet. <a href="#/weight/new">Add one</a></p>';
+    }
+    html += "</section>";
+
+    // Measurements
+    var ms = byDate(state.measures, false);
+    html += '<section class="dash">' + dashHead("Measurements", "ruler", "#/measure", "#/measure/new", "Add measurements");
+    if (ms.length) {
+      var lm = ms[ms.length - 1];
+      var order = ["waist", "hip", "chest", "neck", "lThigh", "rThigh", "shoulder", "lArm", "rArm", "lCalf", "rCalf", "head"];
+      var shown = order.filter(function (k) { return ms.some(function (e) { return e.values[k] != null; }); }).slice(0, 3);
+      html += '<div class="dash-k dash-pad">Last measured ' + esc(shortDate(lm.date)) + " · change since first</div><div class=\"minis\">" +
+        shown.map(function (k) {
+          var s = ms.filter(function (e) { return e.values[k] != null; });
+          var a = s[0].values[k], z = s[s.length - 1].values[k];
+          return '<a class="mini" href="#/measure" data-k="' + k + '"><div class="mini-label">' + esc(mLabel(k)) + '</div><div class="mini-value">' +
+            esc(num(z, 2)) + '<span class="stat-unit"> in</span></div><div class="mini-sub">' +
+            esc(s.length > 1 ? signed(z - a, 2) + " in" : "first entry") + "</div></a>";
+        }).join("") + "</div>";
+    } else {
+      html += '<p class="dash-empty">No measurements yet. <a href="#/measure/new">Add some</a></p>';
+    }
+    html += "</section>";
+
+    app.innerHTML = html;
+    // Tapping a measurement tile opens that site's chart.
+    Array.prototype.forEach.call(app.querySelectorAll("a.mini[data-k]"), function (a) {
+      a.addEventListener("click", function () { setMetric(a.getAttribute("data-k")); });
+    });
+  }
+
   // ---------- Router ----------
   function route() {
     var h = location.hash.replace(/^#/, "") || "/";
     window.scrollTo(0, 0);
-    var tab = "shots", form = false;
+    var tab = "home", form = false;
     if (h === "/new") { renderForm(null); form = true; }
     else if (h.indexOf("/log/") === 0) { renderForm(decodeURIComponent(h.slice(5))); form = true; }
     else if (h === "/settings") { renderSettings(); tab = "settings"; }
@@ -919,7 +1008,8 @@
     else if (h.indexOf("/weight/") === 0) { renderWeightForm(h.slice(8) === "new" ? null : decodeURIComponent(h.slice(8))); form = true; }
     else if (h === "/measure") { renderMeasure(); tab = "measure"; }
     else if (h.indexOf("/measure/") === 0) { renderMeasureForm(h.slice(9) === "new" ? null : decodeURIComponent(h.slice(9))); form = true; }
-    else renderHistory();
+    else if (h === "/shots") { renderHistory(); tab = "shots"; }
+    else renderDashboard();
     renderTabs(form ? null : tab);
   }
   window.addEventListener("hashchange", route);
