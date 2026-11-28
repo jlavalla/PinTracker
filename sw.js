@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when you change any file.
-var VERSION = "pintracker-v1";
+var VERSION = "pintracker-v2";
 var FILES = [
   "./",
   "index.html",
