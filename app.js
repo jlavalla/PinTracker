@@ -3,6 +3,12 @@
   "use strict";
 
   var STORAGE_KEY = "pintracker.v1";
+  var MEASURES = [
+    { key: "head", label: "Head" }, { key: "neck", label: "Neck" }, { key: "shoulder", label: "Shoulder" },
+    { key: "chest", label: "Chest" }, { key: "waist", label: "Waist" }, { key: "hip", label: "Hip" },
+    { key: "lArm", label: "L Arm" }, { key: "rArm", label: "R Arm" }, { key: "lThigh", label: "L Thigh" },
+    { key: "rThigh", label: "R Thigh" }, { key: "lCalf", label: "L Calf" }, { key: "rCalf", label: "R Calf" }
+  ];
 
   // ---------- Icons (Lucide, ISC license) ----------
   var I = {
@@ -15,6 +21,8 @@
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>',
     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
     star: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
+    scale: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/></svg>',
+    ruler: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>',
     starOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'
   };
 
@@ -67,6 +75,8 @@
     return {
       version: 1,
       logs: [],
+      weights: [],
+      measures: [],
       settings: {
         meds: [{ id: medId, name: "Compounded Tirzepatide", mg: 12.5, offset: 0 }],
         defaultMedId: medId,
@@ -78,7 +88,8 @@
           "Thigh - Left",
           "Thigh - Right"
         ],
-        intervalDays: 7
+        intervalDays: 7,
+        heightIn: null
       }
     };
   }
@@ -113,11 +124,20 @@
           created: l.created || Date.now()
         };
       }) : [],
+      weights: Array.isArray(s.weights) ? s.weights.filter(function (w) { return w && w.date && Number(w.lb) > 0; }).map(function (w) {
+        return { id: w.id || uid(), date: String(w.date).slice(0, 10), lb: Number(w.lb), created: w.created || Date.now() };
+      }) : [],
+      measures: Array.isArray(s.measures) ? s.measures.filter(function (m) { return m && m.date && m.values; }).map(function (m) {
+        var v = {};
+        MEASURES.forEach(function (k) { var n = Number(m.values[k.key]); if (m.values[k.key] != null && n > 0) v[k.key] = n; });
+        return { id: m.id || uid(), date: String(m.date).slice(0, 10), values: v, created: m.created || Date.now() };
+      }).filter(function (m) { return Object.keys(m.values).length; }) : [],
       settings: {
         meds: meds,
         defaultMedId: st.defaultMedId,
         sites: Array.isArray(st.sites) ? st.sites.map(String).filter(Boolean) : d.settings.sites,
-        intervalDays: Math.max(1, parseInt(st.intervalDays, 10) || 7)
+        intervalDays: Math.max(1, parseInt(st.intervalDays, 10) || 7),
+        heightIn: Number(st.heightIn) > 0 ? Number(st.heightIn) : null
       }
     };
     if (!meds.some(function (m) { return m.id === out.settings.defaultMedId; })) {
@@ -198,8 +218,7 @@
   function renderHistory() {
     var logs = sortedLogsDesc();
     var nums = shotNumbers();
-    var html = topbar("All Dose Logs",
-      '<a class="iconbtn" href="#/settings" aria-label="Settings">' + I.gear + "</a>",
+    var html = topbar("All Dose Logs", "",
       '<a class="iconbtn" href="#/new" aria-label="Log a shot">' + I.plus + "</a>");
 
     html += renderBanner();
@@ -207,7 +226,7 @@
     if (!logs.length) {
       html += '<div class="empty"><div class="tile">' + I.syringe + "</div>" +
         "<p>No shots logged yet.</p>" +
-        '<a class="btn" style="display:grid;place-items:center;text-decoration:none" href="#/new">Log your first shot</a></div>';
+        '<a class="btn linkbtn" href="#/new">Log your first shot</a></div>';
       app.innerHTML = html;
       return;
     }
@@ -370,7 +389,7 @@
   // ---------- Settings ----------
   function renderSettings() {
     var s = state.settings;
-    var html = topbar("Settings", '<a class="iconbtn" href="#/" aria-label="Back">' + I.back + "</a>", "");
+    var html = topbar("Settings", "", "");
 
     html += '<div class="section-title">Medications</div><div class="panel" id="meds">';
     html += '<p class="hint" style="margin-top:12px">Star the default. Picking a medication fills in its dose. "Prior shots" counts shots taken before you started using this app, so numbering continues.</p>';
@@ -402,6 +421,13 @@
       '<div class="field"><label for="interval">Days between shots</label>' +
       '<input id="interval" type="number" inputmode="numeric" min="1" step="1" value="' + esc(s.intervalDays) + '"></div></div>';
 
+    var ft = s.heightIn ? Math.floor(s.heightIn / 12) : "";
+    var inch = s.heightIn ? Math.round((s.heightIn - ft * 12) * 10) / 10 : "";
+    html += '<div class="section-title">Body</div><div class="panel">' +
+      '<div class="field"><span class="label">Height (used for BMI)</span><div class="inline">' +
+      '<input id="hft" type="number" inputmode="numeric" min="0" step="1" aria-label="Height feet" placeholder="5" value="' + esc(ft) + '"><span class="unit">ft</span>' +
+      '<input id="hin" type="number" inputmode="decimal" min="0" max="11.9" step="any" aria-label="Height inches" placeholder="10" value="' + esc(inch) + '"><span class="unit">in</span></div></div></div>';
+
     html += '<div class="section-title">Your data</div><div class="panel"><div class="field">' +
       '<p class="hint">Everything is stored only on this device. Export a backup now and then — if you clear Safari data or delete the app, logs are gone.</p>' +
       '<button class="btn secondary" type="button" id="export">Export backup (JSON)</button>' +
@@ -410,7 +436,8 @@
       '<button class="btn danger" type="button" id="wipe">Delete all data</button>' +
       "</div></div>";
 
-    html += '<p class="hint" style="text-align:center">' + state.logs.length + " shot" + (state.logs.length === 1 ? "" : "s") + " logged</p>";
+    html += '<p class="hint" style="text-align:center">' + plural(state.logs.length, "shot") + " · " +
+      plural(state.weights.length, "weigh-in") + " · " + plural(state.measures.length, "measurement") + "</p>";
 
     app.innerHTML = html;
     bindSettings();
@@ -523,6 +550,17 @@
       save();
     });
 
+    // Height
+    function saveHeight() {
+      var f = parseFloat(document.getElementById("hft").value) || 0;
+      var i = parseFloat(document.getElementById("hin").value) || 0;
+      var total = f * 12 + i;
+      s.heightIn = total > 24 && total < 108 ? total : null;
+      save();
+    }
+    document.getElementById("hft").addEventListener("change", saveHeight);
+    document.getElementById("hin").addEventListener("change", saveHeight);
+
     // Data
     document.getElementById("export").addEventListener("click", function () {
       var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -544,23 +582,34 @@
       r.onload = function () {
         try {
           var data = JSON.parse(r.result);
-          if (!data || !Array.isArray(data.logs)) throw new Error("bad");
+          if (!data || !(Array.isArray(data.logs) || Array.isArray(data.weights) || Array.isArray(data.measures))) throw new Error("bad");
           var incoming = normalize(data);
-          if (!state.logs.length) {
-            if (!confirm("Import " + incoming.logs.length + " shot(s) and settings from this backup?")) return;
+          var empty = !state.logs.length && !state.weights.length && !state.measures.length;
+          var msg;
+          if (empty && Array.isArray(data.logs) && data.settings) {
+            msg = "Import " + describe(incoming.logs.length, incoming.weights.length, incoming.measures.length) + " and settings from this backup?";
+            if (!confirm(msg)) return;
             state = incoming;
           } else {
-            var have = {};
-            state.logs.forEach(function (l) { have[l.date + "|" + l.med] = true; });
-            var fresh = incoming.logs.filter(function (l) { return !have[l.date + "|" + l.med]; });
-            if (!fresh.length) { toast("Everything in that backup is already here"); return; }
-            if (!confirm("Add " + fresh.length + " shot(s) to your history? " +
-              (incoming.logs.length - fresh.length) + " already here will be skipped. Your settings stay as they are.")) return;
-            state.logs = state.logs.concat(fresh);
-            incoming.settings.meds.forEach(function (m) {
+            var newLogs = notIn(incoming.logs, state.logs, function (l) { return l.date + "|" + l.med; });
+            var newW = notIn(incoming.weights, state.weights, function (w) { return w.date; });
+            var newM = notIn(incoming.measures, state.measures, function (m) { return m.date; });
+            var skipped = incoming.logs.length + incoming.weights.length + incoming.measures.length - newLogs.length - newW.length - newM.length;
+            if (!newLogs.length && !newW.length && !newM.length) { toast("Everything in that file is already here"); return; }
+            msg = "Add " + describe(newLogs.length, newW.length, newM.length) + "?" +
+              (skipped ? " " + skipped + " already here will be skipped." : "") + " Your settings stay as they are.";
+            if (!confirm(msg)) return;
+            state.logs = state.logs.concat(newLogs);
+            state.weights = state.weights.concat(newW);
+            state.measures = state.measures.concat(newM);
+            if (Array.isArray(data.logs)) incoming.settings.meds.forEach(function (m) {
               if (!medByName(m.name)) state.settings.meds.push({ id: uid(), name: m.name, mg: m.mg, offset: m.offset });
             });
+            if (!state.settings.heightIn && incoming.settings.heightIn) state.settings.heightIn = incoming.settings.heightIn;
           }
+          save();
+          toast("Import complete");
+          renderSettings();
         } catch (err) {
           toast("That file isn't a PinTracker backup");
         }
@@ -569,7 +618,7 @@
       fileInput.value = "";
     });
     document.getElementById("wipe").addEventListener("click", function () {
-      if (!confirm("Delete ALL shots and settings from this device?")) return;
+      if (!confirm("Delete ALL shots, weights, measurements and settings from this device?")) return;
       if (!confirm("Really delete everything? Export a backup first if you might want it.")) return;
       state = defaultState();
       save();
@@ -578,14 +627,300 @@
     });
   }
 
+  // ---------- Shared helpers for body tracking ----------
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+  function describe(nLogs, nW, nM) {
+    var parts = [];
+    if (nLogs) parts.push(plural(nLogs, "shot"));
+    if (nW) parts.push(plural(nW, "weigh-in"));
+    if (nM) parts.push(plural(nM, "measurement"));
+    return parts.join(", ") || "nothing";
+  }
+  function notIn(incoming, existing, key) {
+    var have = {};
+    existing.forEach(function (x) { have[key(x)] = true; });
+    return incoming.filter(function (x) { if (have[key(x)]) return false; have[key(x)] = true; return true; });
+  }
+  function byDate(arr, desc) {
+    return arr.slice().sort(function (a, b) {
+      var c = a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created || 0) - (b.created || 0);
+      return desc ? -c : c;
+    });
+  }
+  function num(n, d) { return (Math.round(n * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d); }
+  function delta(n, d, unit) {
+    if (!n || Math.abs(n) < Math.pow(10, -d) / 2) return "no change";
+    return (n < 0 ? "▼ " : "▲ ") + num(Math.abs(n), d) + (unit ? " " + unit : "");
+  }
+  function bmi(lb) {
+    var h = state.settings.heightIn;
+    return h ? 703 * lb / (h * h) : null;
+  }
+  function bmiClass(b) {
+    return b < 18.5 ? "Underweight" : b < 25 ? "Healthy" : b < 30 ? "Overweight" : "Obesity";
+  }
+  function shortDate(iso) { return parseISO(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }); }
+  function monthGroups(items, cardFn) {
+    var html = '<div class="list">', month = null;
+    items.forEach(function (it, i) {
+      var m = fmtMonth(it.date);
+      if (m !== month) { month = m; html += '<div class="month">' + esc(m) + "</div>"; }
+      html += cardFn(it, i);
+    });
+    return html + "</div>";
+  }
+
+  // ---------- Tab bar ----------
+  var TABS = [
+    { id: "shots", href: "#/", label: "Shots", icon: "syringe" },
+    { id: "weight", href: "#/weight", label: "Weight", icon: "scale" },
+    { id: "measure", href: "#/measure", label: "Measure", icon: "ruler" },
+    { id: "settings", href: "#/settings", label: "Settings", icon: "gear" }
+  ];
+  function renderTabs(active) {
+    var nav = document.getElementById("tabs");
+    if (!active) { nav.hidden = true; document.body.classList.remove("has-tabs"); return; }
+    nav.hidden = false;
+    document.body.classList.add("has-tabs");
+    nav.innerHTML = TABS.map(function (t) {
+      return '<a href="' + t.href + '"' + (t.id === active ? ' aria-current="page"' : "") + ">" + I[t.icon] + "<span>" + t.label + "</span></a>";
+    }).join("");
+  }
+
+  // ---------- Line chart (single series, tap/hover crosshair) ----------
+  var redraw = null;
+  window.addEventListener("resize", function () { if (redraw) redraw(); });
+  function niceStep(range) {
+    var raw = range / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+  }
+  function drawChart(el, pts, unit, dec, label) {
+    redraw = function () { drawChart(el, pts, unit, dec, label); };
+    if (pts.length < 2) {
+      el.innerHTML = '<p class="hint chart-empty">' + (pts.length ? "Add another entry to see a trend." : "No data yet.") + "</p>";
+      return;
+    }
+    var W = el.clientWidth || 320, H = 190, L = 40, R = 14, T = 14, B = 26;
+    var t0 = parseISO(pts[0].date).getTime(), t1 = parseISO(pts[pts.length - 1].date).getTime();
+    var vs = pts.map(function (p) { return p.v; });
+    var lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
+    if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+    var step = niceStep(hi - lo);
+    var y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step;
+    function X(t) { return L + (t1 === t0 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R)); }
+    function Y(v) { return T + (1 - (v - y0) / (y1 - y0)) * (H - T - B); }
+    var xy = pts.map(function (p) { return [X(parseISO(p.date).getTime()), Y(p.v)]; });
+    var stepDec = step < 1 ? (step < 0.5 ? 2 : 1) : 0;
+    var svg = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(label) + ' over time">';
+    for (var g = y0; g <= y1 + step / 2; g += step) {
+      var gy = Y(g);
+      svg += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '"/>' +
+        '<text class="ax" x="' + (L - 6) + '" y="' + (gy + 4) + '" text-anchor="end">' + num(g, stepDec) + "</text>";
+    }
+    var mid = Math.round((pts.length - 1) / 2);
+    [[0, "start"], [mid, "middle"], [pts.length - 1, "end"]].forEach(function (a, i) {
+      if (i === 1 && (pts.length < 3 || Math.abs(xy[mid][0] - xy[0][0]) < 60 || Math.abs(xy[pts.length - 1][0] - xy[mid][0]) < 60)) return;
+      svg += '<text class="ax" x="' + xy[a[0]][0] + '" y="' + (H - 6) + '" text-anchor="' + a[1] + '">' + esc(shortDate(pts[a[0]].date)) + "</text>";
+    });
+    svg += '<path class="line" d="M' + xy.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join("L") + '"/>';
+    if (pts.length <= 40) xy.forEach(function (p) { svg += '<circle class="pt" cx="' + p[0] + '" cy="' + p[1] + '" r="3.5"/>'; });
+    var last = xy[xy.length - 1];
+    svg += '<circle class="pt last" cx="' + last[0] + '" cy="' + last[1] + '" r="5"/>';
+    svg += '<g class="hover" visibility="hidden"><line class="cross" y1="' + T + '" y2="' + (H - B) + '"/><circle class="pt last" r="5"/></g>';
+    svg += '<rect class="hit" x="0" y="0" width="' + W + '" height="' + H + '"/></svg>';
+    el.innerHTML = svg + '<div class="tip" hidden></div>';
+
+    var hover = el.querySelector(".hover"), tip = el.querySelector(".tip");
+    function show(evt) {
+      var r = el.getBoundingClientRect(), mx = evt.clientX - r.left, best = 0;
+      xy.forEach(function (p, i) { if (Math.abs(p[0] - mx) < Math.abs(xy[best][0] - mx)) best = i; });
+      var p = xy[best];
+      hover.setAttribute("visibility", "visible");
+      hover.querySelector("line").setAttribute("x1", p[0]);
+      hover.querySelector("line").setAttribute("x2", p[0]);
+      hover.querySelector("circle").setAttribute("cx", p[0]);
+      hover.querySelector("circle").setAttribute("cy", p[1]);
+      tip.innerHTML = "<b>" + esc(num(pts[best].v, dec)) + " " + esc(unit) + "</b><span>" + esc(fmtDate(pts[best].date)) + "</span>";
+      tip.hidden = false;
+      var tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(W - tw, p[0] - tw / 2)) + "px";
+      tip.style.top = Math.max(0, p[1] - 52) + "px";
+    }
+    var hit = el.querySelector(".hit");
+    hit.addEventListener("pointermove", show);
+    hit.addEventListener("pointerdown", show);
+    hit.addEventListener("pointerleave", function (e) {
+      if (e.pointerType === "mouse") { hover.setAttribute("visibility", "hidden"); tip.hidden = true; }
+    });
+  }
+
+  // ---------- Weight ----------
+  function renderWeight() {
+    var ws = byDate(state.weights, false);
+    var html = topbar("Weight", "", '<a class="iconbtn" href="#/weight/new" aria-label="Add weigh-in">' + I.plus + "</a>");
+    if (!ws.length) {
+      app.innerHTML = html + '<div class="empty"><div class="tile">' + I.scale + "</div><p>No weigh-ins yet.</p>" +
+        '<a class="btn linkbtn" href="#/weight/new">Add your first weigh-in</a></div>';
+      return;
+    }
+    var first = ws[0], last = ws[ws.length - 1], b = bmi(last.lb);
+    html += '<div class="stats">' +
+      stat("Current", num(last.lb, 1), "lb", shortDate(last.date)) +
+      (b ? stat("BMI", num(b, 1), "", bmiClass(b)) : stat("BMI", "—", "", '<a href="#/settings">Set height</a>', true)) +
+      stat("Change", ws.length > 1 ? (last.lb - first.lb < 0 ? "−" : "+") + num(Math.abs(last.lb - first.lb), 1) : "—", ws.length > 1 ? "lb" : "", ws.length > 1 ? "since " + shortDate(first.date) : "") +
+      "</div>";
+    html += '<div class="panel chart-panel"><h2>Weight (lb)</h2><div class="chart" id="chart"></div></div>';
+    var desc = ws.slice().reverse();
+    html += monthGroups(desc, function (w, i) {
+      var prev = desc[i + 1], bb = bmi(w.lb);
+      return '<a class="card slim" href="#/weight/' + encodeURIComponent(w.id) + '"><div class="body">' +
+        '<div class="row1"><div class="title">' + esc(num(w.lb, 1)) + ' lb</div><div class="date">' + esc(fmtDate(w.date)) + "</div></div>" +
+        '<div class="meta">' + (bb ? "<span>BMI " + esc(num(bb, 1)) + "</span>" : "") +
+        (prev ? "<span>" + esc(delta(w.lb - prev.lb, 1, "lb")) + "</span>" : "<span>first entry</span>") + "</div></div></a>";
+    });
+    app.innerHTML = html;
+    drawChart(document.getElementById("chart"), ws.map(function (w) { return { date: w.date, v: w.lb }; }), "lb", 1, "Weight");
+  }
+  function stat(label, value, unit, sub, subHtml) {
+    return '<div class="stat"><div class="stat-label">' + esc(label) + '</div><div class="stat-value">' + esc(value) +
+      (unit ? '<span class="stat-unit"> ' + esc(unit) + "</span>" : "") + '</div><div class="stat-sub">' + (subHtml ? sub : esc(sub)) + "</div></div>";
+  }
+
+  function renderWeightForm(id) {
+    var existing = id ? state.weights.filter(function (w) { return w.id === id; })[0] : null;
+    if (id && !existing) { go("#/weight"); return; }
+    var lastW = byDate(state.weights, true)[0];
+    var html = topbar(existing ? "Edit Weigh-in" : "Add Weigh-in", '<a class="iconbtn" href="#/weight" aria-label="Back">' + I.back + "</a>", "");
+    html += '<form id="wform" autocomplete="off"><div class="panel">' +
+      '<div class="field"><label for="w-date">Date</label><input id="w-date" type="date" required value="' + esc(existing ? existing.date : todayISO()) + '"></div>' +
+      '<div class="field"><label for="w-lb">Weight</label><div class="inline"><input id="w-lb" type="number" inputmode="decimal" step="any" min="0" required' +
+      (lastW ? ' placeholder="' + esc(num(lastW.lb, 1)) + '"' : "") + ' value="' + esc(existing ? existing.lb : "") + '"><span class="unit">lb</span></div>' +
+      '<p class="hint" id="bmi-preview"></p></div></div>' +
+      '<button class="btn" type="submit">' + (existing ? "Save changes" : "Save weigh-in") + "</button>" +
+      (existing ? '<button class="btn danger" type="button" id="del">Delete this weigh-in</button>' : "") + "</form>";
+    app.innerHTML = html;
+    var lbIn = document.getElementById("w-lb"), prev = document.getElementById("bmi-preview");
+    function upd() {
+      var v = parseFloat(lbIn.value), b = v > 0 ? bmi(v) : null;
+      prev.textContent = b ? "BMI " + num(b, 1) + " · " + bmiClass(b) : state.settings.heightIn ? "" : "Set your height in Settings to see BMI.";
+    }
+    lbIn.addEventListener("input", upd); upd();
+    if (!existing) lbIn.focus();
+    document.getElementById("wform").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var date = document.getElementById("w-date").value, lb = parseFloat(lbIn.value);
+      if (!date) { toast("Pick a date"); return; }
+      if (!(lb > 0)) { toast("Enter your weight"); return; }
+      if (existing) { existing.date = date; existing.lb = lb; }
+      else state.weights.push({ id: uid(), date: date, lb: lb, created: Date.now() });
+      save(); toast(existing ? "Weigh-in updated" : "Weigh-in saved"); go("#/weight");
+    });
+    var del = document.getElementById("del");
+    if (del) del.addEventListener("click", function () {
+      if (!confirm("Delete this weigh-in?")) return;
+      state.weights = state.weights.filter(function (w) { return w.id !== existing.id; });
+      save(); toast("Weigh-in deleted"); go("#/weight");
+    });
+  }
+
+  // ---------- Measurements ----------
+  var MKEY = "pintracker.metric";
+  function getMetric() { try { return localStorage.getItem(MKEY) || "waist"; } catch (e) { return "waist"; } }
+  function setMetric(k) { try { localStorage.setItem(MKEY, k); } catch (e) { /* ignore */ } }
+  function mLabel(k) { return MEASURES.filter(function (m) { return m.key === k; })[0].label; }
+
+  function renderMeasure() {
+    var ms = byDate(state.measures, false);
+    var html = topbar("Measurements", "", '<a class="iconbtn" href="#/measure/new" aria-label="Add measurements">' + I.plus + "</a>");
+    if (!ms.length) {
+      app.innerHTML = html + '<div class="empty"><div class="tile">' + I.ruler + "</div><p>No measurements yet.</p>" +
+        '<a class="btn linkbtn" href="#/measure/new">Add measurements</a></div>';
+      return;
+    }
+    var present = MEASURES.filter(function (m) { return ms.some(function (e) { return e.values[m.key] != null; }); });
+    var key = getMetric();
+    if (!present.some(function (m) { return m.key === key; })) key = present[0].key;
+    var series = ms.filter(function (e) { return e.values[key] != null; }).map(function (e) { return { date: e.date, v: e.values[key] }; });
+    var first = series[0], last = series[series.length - 1];
+
+    html += '<div class="chips metric-chips" role="group" aria-label="Measurement to chart">' + present.map(function (m) {
+      return '<button type="button" class="chip" data-k="' + m.key + '" aria-pressed="' + (m.key === key) + '">' + esc(m.label) + "</button>";
+    }).join("") + "</div>";
+    html += '<div class="stats">' +
+      stat("Latest " + mLabel(key), num(last.v, 2), "in", shortDate(last.date)) +
+      stat("Change", series.length > 1 ? (last.v - first.v < 0 ? "−" : "+") + num(Math.abs(last.v - first.v), 2) : "—", series.length > 1 ? "in" : "", series.length > 1 ? "since " + shortDate(first.date) : "") +
+      "</div>";
+    html += '<div class="panel chart-panel"><h2>' + esc(mLabel(key)) + ' (in)</h2><div class="chart" id="chart"></div></div>';
+    var desc = ms.slice().reverse();
+    html += monthGroups(desc, function (e) {
+      return '<a class="card slim" href="#/measure/' + encodeURIComponent(e.id) + '"><div class="body">' +
+        '<div class="row1"><div class="title">' + esc(fmtDate(e.date)) + '</div><div class="date">' + plural(Object.keys(e.values).length, "site") + "</div></div>" +
+        '<div class="mgrid">' + MEASURES.filter(function (m) { return e.values[m.key] != null; }).map(function (m) {
+          return '<div class="' + (m.key === key ? "sel" : "") + '"><span>' + esc(m.label) + "</span>" + esc(num(e.values[m.key], 2)) + "</div>";
+        }).join("") + "</div></div></a>";
+    });
+    app.innerHTML = html;
+    app.querySelector(".metric-chips").addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-k]");
+      if (!b) return;
+      setMetric(b.getAttribute("data-k"));
+      var y = window.scrollY; renderMeasure(); window.scrollTo(0, y);
+    });
+    drawChart(document.getElementById("chart"), series, "in", 2, mLabel(key));
+  }
+
+  function renderMeasureForm(id) {
+    var existing = id ? state.measures.filter(function (m) { return m.id === id; })[0] : null;
+    if (id && !existing) { go("#/measure"); return; }
+    var lastVals = {};
+    byDate(state.measures, false).forEach(function (e) { Object.keys(e.values).forEach(function (k) { lastVals[k] = e.values[k]; }); });
+    var html = topbar(existing ? "Edit Measurements" : "Add Measurements", '<a class="iconbtn" href="#/measure" aria-label="Back">' + I.back + "</a>", "");
+    html += '<form id="mform" autocomplete="off"><div class="panel">' +
+      '<div class="field"><label for="m-date">Date</label><input id="m-date" type="date" required value="' + esc(existing ? existing.date : todayISO()) + '"></div>' +
+      '<div class="field"><span class="label">Inches — fill in any you measured. Placeholders show your last value.</span><div class="mform">' +
+      MEASURES.map(function (m) {
+        var v = existing && existing.values[m.key] != null ? existing.values[m.key] : "";
+        return '<label>' + esc(m.label) + '<input data-k="' + m.key + '" type="number" inputmode="decimal" step="any" min="0"' +
+          (lastVals[m.key] != null ? ' placeholder="' + esc(num(lastVals[m.key], 2)) + '"' : "") + ' value="' + esc(v) + '"></label>';
+      }).join("") + "</div></div></div>" +
+      '<button class="btn" type="submit">' + (existing ? "Save changes" : "Save measurements") + "</button>" +
+      (existing ? '<button class="btn danger" type="button" id="del">Delete these measurements</button>' : "") + "</form>";
+    app.innerHTML = html;
+    document.getElementById("mform").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var date = document.getElementById("m-date").value, vals = {};
+      Array.prototype.forEach.call(app.querySelectorAll(".mform input"), function (inp) {
+        var v = parseFloat(inp.value);
+        if (v > 0) vals[inp.getAttribute("data-k")] = v;
+      });
+      if (!date) { toast("Pick a date"); return; }
+      if (!Object.keys(vals).length) { toast("Enter at least one measurement"); return; }
+      if (existing) { existing.date = date; existing.values = vals; }
+      else state.measures.push({ id: uid(), date: date, values: vals, created: Date.now() });
+      save(); toast(existing ? "Measurements updated" : "Measurements saved"); go("#/measure");
+    });
+    var del = document.getElementById("del");
+    if (del) del.addEventListener("click", function () {
+      if (!confirm("Delete these measurements?")) return;
+      state.measures = state.measures.filter(function (m) { return m.id !== existing.id; });
+      save(); toast("Measurements deleted"); go("#/measure");
+    });
+  }
+
   // ---------- Router ----------
   function route() {
     var h = location.hash.replace(/^#/, "") || "/";
     window.scrollTo(0, 0);
-    if (h === "/new") renderForm(null);
-    else if (h.indexOf("/log/") === 0) renderForm(decodeURIComponent(h.slice(5)));
-    else if (h === "/settings") renderSettings();
+    var tab = "shots", form = false;
+    if (h === "/new") { renderForm(null); form = true; }
+    else if (h.indexOf("/log/") === 0) { renderForm(decodeURIComponent(h.slice(5))); form = true; }
+    else if (h === "/settings") { renderSettings(); tab = "settings"; }
+    else if (h === "/weight") { renderWeight(); tab = "weight"; }
+    else if (h.indexOf("/weight/") === 0) { renderWeightForm(h.slice(8) === "new" ? null : decodeURIComponent(h.slice(8))); form = true; }
+    else if (h === "/measure") { renderMeasure(); tab = "measure"; }
+    else if (h.indexOf("/measure/") === 0) { renderMeasureForm(h.slice(9) === "new" ? null : decodeURIComponent(h.slice(9))); form = true; }
     else renderHistory();
+    renderTabs(form ? null : tab);
   }
   window.addEventListener("hashchange", route);
   route();

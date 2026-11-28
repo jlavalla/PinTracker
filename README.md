@@ -1,15 +1,20 @@
 # PinTracker
 
-A small web app for logging peptide injections: date, medication, dose (mg), injection site and notes. It has no server and no build step. Your data stays in your phone's browser.
+A small web app for logging peptide injections (date, medication, dose, site, notes), weight with BMI, and body measurements. It has no server and no build step. Your data stays in your phone's browser.
 
 ## Screens
+A tab bar at the bottom switches between Shots, Weight, Measure and Settings.
+
 - **All Dose Logs** (home): a history of every shot, newest first and grouped by month, with titles numbered per medication ("4th Compounded Tirzepatide shot"). A banner at the top shows when the next shot is due and which site is next. Tap a shot to edit or delete it.
 - **Log a Shot** (+): the form starts filled with today's date, your default medication and its dose, and the next site in your rotation. Picking a different medication fills in that medication's dose.
-- **Settings** (gear):
+- **Weight**: date and weight in lb. Shows the current weight, BMI (calculated from your height in Settings), change since your first weigh-in, a trend chart (tap it to read a value), and every weigh-in with its change from the one before.
+- **Measure**: tape measurements in inches for head, neck, shoulder, chest, waist, hip, arms, thighs and calves. Fill in only the ones you took. Pick a site to chart it and see its change since your first entry.
+- **Settings**:
   - Medications: name, default dose, and "prior shots", so numbering carries on from shots you took before using the app. The starred medication is the default.
   - Injection sites: the rotation order. Move sites up or down, rename, add or remove them. Renaming a medication or site also updates your past logs.
   - Days between shots: drives the "next shot due" banner.
-  - Export or import a JSON backup, or delete all data.
+  - Height: used to calculate BMI.
+  - Export or import a JSON backup, or delete all data. If the app already has data, an import only adds entries that are missing (shots are matched by date and medication; weigh-ins and measurements by date) and keeps your settings.
 
 ## Hosting (GitHub Pages)
 1. Repo **Settings → Pages → Build and deployment**: Source "Deploy from a branch", choose the branch and `/ (root)`.
