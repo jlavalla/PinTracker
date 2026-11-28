@@ -546,11 +546,21 @@
           var data = JSON.parse(r.result);
           if (!data || !Array.isArray(data.logs)) throw new Error("bad");
           var incoming = normalize(data);
-          if (!confirm("Replace current data with " + incoming.logs.length + " shot(s) from this backup?")) return;
-          state = incoming;
-          save();
-          toast("Backup imported");
-          renderSettings();
+          if (!state.logs.length) {
+            if (!confirm("Import " + incoming.logs.length + " shot(s) and settings from this backup?")) return;
+            state = incoming;
+          } else {
+            var have = {};
+            state.logs.forEach(function (l) { have[l.date + "|" + l.med] = true; });
+            var fresh = incoming.logs.filter(function (l) { return !have[l.date + "|" + l.med]; });
+            if (!fresh.length) { toast("Everything in that backup is already here"); return; }
+            if (!confirm("Add " + fresh.length + " shot(s) to your history? " +
+              (incoming.logs.length - fresh.length) + " already here will be skipped. Your settings stay as they are.")) return;
+            state.logs = state.logs.concat(fresh);
+            incoming.settings.meds.forEach(function (m) {
+              if (!medByName(m.name)) state.settings.meds.push({ id: uid(), name: m.name, mg: m.mg, offset: m.offset });
+            });
+          }
         } catch (err) {
           toast("That file isn't a PinTracker backup");
         }
