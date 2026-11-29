@@ -451,3 +451,102 @@ body.has-tabs #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .mini-value { font-size: 18px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mini-sub { font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabbar a { max-width: 110px; }
+
+/* Shot form extras */
+.vialcalc {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 15px;
+}
+.vialcalc span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.chip.addchip { border-style: dashed; color: var(--accent); }
+.scale5 .chip { min-width: 48px; text-align: center; }
+.check { display: flex; gap: 10px; align-items: center; font-size: 15px; color: var(--text); padding: 4px 0; }
+.check input { width: 22px; min-height: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+
+/* Chart dose markers */
+.chart .mark { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.6; }
+.chart .mark.major { stroke: var(--accent); opacity: 0.8; }
+.chart .marklbl { fill: var(--muted); font-size: 10px; font-weight: 600; }
+.chart-note { margin: 4px 4px 0; }
+
+/* Goal + progress bars */
+.goal { padding: 14px 16px; }
+.goal-row { display: flex; justify-content: space-between; font-size: 15px; }
+.goal-row span:last-child { color: var(--muted); }
+.goal-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.goal-hint { margin: -4px 4px 14px; }
+.goal-hint a, .hint a { color: var(--accent); }
+.bar { height: 8px; border-radius: 999px; background: var(--tile); overflow: hidden; margin-top: 8px; }
+.bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.bar.warn span { background: var(--warn); }
+
+/* Tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
+.tbl th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 6px 6px 0; border-bottom: 1px solid var(--border); }
+.tbl td { padding: 7px 6px 7px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl tr.switch td { border-top: 2px solid var(--accent); }
+.tmed { display: block; font-size: 11px; color: var(--muted); }
+.tmut { font-size: 11px; color: var(--muted); }
+
+/* Vials */
+.vialline {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 2px 12px; font-size: 14px; color: var(--muted); text-decoration: none;
+}
+.vialline svg { width: 18px; height: 18px; flex: none; color: var(--accent); }
+.vialline.warn, .vialline.warn svg, .warntext { color: var(--warn); font-weight: 600; }
+.pill { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 3px 8px; border-radius: 999px; }
+.page-hint { margin: 0 4px 14px; }
+.navrow {
+  display: flex; align-items: center; gap: 12px; padding: 12px 0;
+  border-bottom: 1px solid var(--border); color: inherit; text-decoration: none;
+}
+.navrow:last-child { border-bottom: 0; }
+.navrow > svg { width: 22px; height: 22px; color: var(--accent); flex: none; }
+.navrow > svg:last-child { width: 18px; height: 18px; color: var(--muted); }
+.navrow small { display: block; color: var(--muted); font-size: 13px; }
+.report-link { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.report-link svg { width: 20px; height: 20px; }
+
+/* Doctor report */
+.report-actions { margin: 4px 0 16px; }
+.report {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.rhead h2 { margin: 0; font-size: 22px; }
+.rhead p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.report section { margin-top: 18px; break-inside: avoid; }
+.report h3 {
+  margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--accent);
+}
+.report p { margin: 4px 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 15px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+.rnote { font-size: 14px; color: var(--muted); }
+.report .chart { margin-top: 10px; }
+.report textarea { min-height: 120px; }
+.rnotes-print { white-space: pre-wrap; font-size: 15px; }
+.print-only { display: none; }
+
+@media print {
+  html:root:not([data-print]) {
+    --bg: #fff; --card: #fff; --text: #111; --muted: #555; --border: #ccc;
+    --tile: #eee; --accent: #4f46b8; --accent-soft: #eee; color-scheme: light;
+  }
+  body { background: #fff; font-size: 12pt; }
+  .no-print, .tabbar, #toast, .topbar { display: none !important; }
+  .print-only { display: block; }
+  main { max-width: none; padding: 0; }
+  .report { border: 0; padding: 0; border-radius: 0; }
+  .report section { margin-top: 14px; }
+  .chart .tip, .chart .hover { display: none; }
+}

@@ -3,6 +3,7 @@
   "use strict";
 
   var STORAGE_KEY = "pintracker.v1";
+  var DEFAULT_EFFECTS = ["Nausea", "Constipation", "Diarrhea", "Fatigue", "Heartburn / reflux", "Headache", "Injection-site reaction"];
   var MEASURES = [
     { key: "head", label: "Head" }, { key: "neck", label: "Neck" }, { key: "shoulder", label: "Shoulder" },
     { key: "chest", label: "Chest" }, { key: "waist", label: "Waist" }, { key: "hip", label: "Hip" },
@@ -25,6 +26,9 @@
     ruler: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
+    vial: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8"/><path d="M9 2v17.5A2.5 2.5 0 0 0 11.5 22h1a2.5 2.5 0 0 0 2.5-2.5V2"/><path d="M9 12h6"/></svg>',
+    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>',
     starOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'
   };
 
@@ -79,6 +83,7 @@
       logs: [],
       weights: [],
       measures: [],
+      vials: [],
       settings: {
         meds: [{ id: medId, name: "Compounded Tirzepatide", mg: 12.5, offset: 0 }],
         defaultMedId: medId,
@@ -91,7 +96,10 @@
           "Thigh - Right"
         ],
         intervalDays: 7,
-        heightIn: null
+        heightIn: null,
+        goalLb: null,
+        effectOptions: DEFAULT_EFFECTS.slice(),
+        reportNotes: ""
       }
     };
   }
@@ -123,6 +131,9 @@
           mg: Number(l.mg) || 0,
           site: String(l.site || ""),
           notes: String(l.notes || ""),
+          effects: Array.isArray(l.effects) ? l.effects.map(String).filter(Boolean) : [],
+          appetite: l.appetite >= 1 && l.appetite <= 5 ? Math.round(l.appetite) : null,
+          vialId: l.vialId ? String(l.vialId) : "",
           created: l.created || Date.now()
         };
       }) : [],
@@ -134,12 +145,25 @@
         MEASURES.forEach(function (k) { var n = Number(m.values[k.key]); if (m.values[k.key] != null && n > 0) v[k.key] = n; });
         return { id: m.id || uid(), date: String(m.date).slice(0, 10), values: v, created: m.created || Date.now() };
       }).filter(function (m) { return Object.keys(m.values).length; }) : [],
+      vials: Array.isArray(s.vials) ? s.vials.filter(function (v) { return v && v.med; }).map(function (v) {
+        return {
+          id: v.id || uid(), med: String(v.med),
+          strength: Number(v.strength) > 0 ? Number(v.strength) : null,
+          sizeMl: Number(v.sizeMl) > 0 ? Number(v.sizeMl) : null,
+          compoundedWith: String(v.compoundedWith || ""), lot: String(v.lot || ""), pharmacy: String(v.pharmacy || ""),
+          opened: v.opened ? String(v.opened).slice(0, 10) : "", bud: v.bud ? String(v.bud).slice(0, 10) : "",
+          active: !!v.active, created: v.created || Date.now()
+        };
+      }) : [],
       settings: {
         meds: meds,
         defaultMedId: st.defaultMedId,
         sites: Array.isArray(st.sites) ? st.sites.map(String).filter(Boolean) : d.settings.sites,
         intervalDays: Math.max(1, parseInt(st.intervalDays, 10) || 7),
-        heightIn: Number(st.heightIn) > 0 ? Number(st.heightIn) : null
+        heightIn: Number(st.heightIn) > 0 ? Number(st.heightIn) : null,
+        goalLb: Number(st.goalLb) > 0 ? Number(st.goalLb) : null,
+        effectOptions: Array.isArray(st.effectOptions) ? st.effectOptions.map(String).filter(Boolean) : DEFAULT_EFFECTS.slice(),
+        reportNotes: String(st.reportNotes || "")
       }
     };
     if (!meds.some(function (m) { return m.id === out.settings.defaultMedId; })) {
@@ -247,6 +271,8 @@
         '<div class="date">' + esc(fmtDate(l.date)) + "</div></div>" +
         '<div class="meta"><span>' + I.syringe + esc(fmtMg(l.mg)) + "</span>" +
         (l.site ? "<span>" + I.person + esc(l.site) + "</span>" : "") + "</div>" +
+        (l.effects.length || l.appetite ? '<div class="note">' + esc(l.effects.join(", ") +
+          (l.appetite ? (l.effects.length ? " · " : "") + "Appetite " + l.appetite + "/5" : "")) + "</div>" : "") +
         (l.notes ? '<div class="note">' + esc(l.notes) + "</div>" : "") +
         "</div></a>";
     });
@@ -280,7 +306,10 @@
       med: dm ? dm.name : "",
       mg: dm ? dm.mg : "",
       site: nextSite(),
-      notes: ""
+      notes: "",
+      effects: [],
+      appetite: null,
+      vialId: ""
     };
     var suggested = existing ? null : log.site;
     var medNames = state.settings.meds.map(function (m) { return m.name; });
@@ -309,7 +338,7 @@
 
     html += '<div class="field"><label for="f-mg">Dose</label><div class="inline">' +
       '<input id="f-mg" type="number" inputmode="decimal" step="any" min="0" required value="' + esc(log.mg) + '">' +
-      '<span class="unit">mg</span></div></div>';
+      '<span class="unit">mg</span></div><div id="vialinfo"></div></div>';
 
     html += '<div class="field"><span class="label" id="lbl-site">Injection site</span>';
     if (sites.length) {
@@ -324,7 +353,19 @@
     }
     html += "</div>";
 
-    html += '<div class="field"><label for="f-notes">Notes (optional)</label><textarea id="f-notes" placeholder="Side effects, weight, how you felt…">' + esc(log.notes) + "</textarea></div>";
+    var effOpts = state.settings.effectOptions.slice();
+    log.effects.forEach(function (e) { if (effOpts.indexOf(e) === -1) effOpts.push(e); });
+    html += '<div class="field"><span class="label" id="lbl-eff">Side effects (optional — you can come back and add these later in the week)</span>' +
+      '<div class="chips" role="group" aria-labelledby="lbl-eff" id="effchips">' +
+      effOpts.map(function (e) {
+        return '<button type="button" class="chip" data-eff="' + esc(e) + '" aria-pressed="' + (log.effects.indexOf(e) !== -1) + '">' + esc(e) + "</button>";
+      }).join("") + '<button type="button" class="chip addchip" id="addeff">+ Other</button></div></div>';
+    html += '<div class="field"><span class="label" id="lbl-app">Appetite (optional) — 1 = barely hungry, 5 = normal</span>' +
+      '<div class="chips scale5" role="group" aria-labelledby="lbl-app" id="appchips">' +
+      [1, 2, 3, 4, 5].map(function (n) {
+        return '<button type="button" class="chip" data-app="' + n + '" aria-pressed="' + (log.appetite === n) + '">' + n + "</button>";
+      }).join("") + "</div></div>";
+    html += '<div class="field"><label for="f-notes">Notes (optional)</label><textarea id="f-notes" placeholder="How you felt, anything to tell your doctor…">' + esc(log.notes) + "</textarea></div>";
     html += "</div>";
 
     html += '<button class="btn" type="submit">' + (existing ? "Save changes" : "Save shot") + "</button>";
@@ -332,8 +373,56 @@
     html += "</form>";
     app.innerHTML = html;
 
-    var selMed = log.med, selSite = log.site;
+    var selMed = log.med, selSite = log.site, selEff = log.effects.slice(), selApp = log.appetite;
     var mgInput = document.getElementById("f-mg");
+    var vialInfo = document.getElementById("vialinfo");
+    function vialFor() {
+      if (existing && existing.vialId && existing.med === selMed) return vialById(existing.vialId);
+      return activeVial(selMed);
+    }
+    function updVial() {
+      var v = vialFor(), mg = parseFloat(mgInput.value);
+      if (!v || !v.strength) { vialInfo.innerHTML = ""; return; }
+      var ml = mg > 0 ? mg / v.strength : 0;
+      vialInfo.innerHTML = '<div class="vialcalc">' + (mg > 0 ?
+        "<b>" + esc(fmtMg(mg)) + " = " + esc(num(ml, 2)) + " mL = " + esc(num(ml * 100, 1).replace(/\.0$/, "")) + " units</b> on a U-100 syringe" :
+        "Enter a dose to see syringe units") +
+        '<span>Vial ' + esc(v.lot ? "lot " + v.lot : "in use") + " · " + esc(num(v.strength, 2).replace(/\.?0+$/, "")) + " mg/mL" +
+        (v.sizeMl ? " · " + esc(num(vialRemaining(v, existing ? existing.id : null), 1)) + " mg left before this shot" : "") + "</span></div>";
+    }
+    mgInput.addEventListener("input", updVial);
+    updVial();
+
+    var effChips = document.getElementById("effchips");
+    effChips.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-eff]");
+      if (b) {
+        var name = b.getAttribute("data-eff"), i = selEff.indexOf(name);
+        if (i === -1) selEff.push(name); else selEff.splice(i, 1);
+        b.setAttribute("aria-pressed", i === -1);
+        return;
+      }
+      if (e.target.closest("#addeff")) {
+        var nn = (prompt("Name the side effect (it'll be added to your list):") || "").trim();
+        if (!nn) return;
+        if (state.settings.effectOptions.indexOf(nn) === -1) { state.settings.effectOptions.push(nn); save(); }
+        if (selEff.indexOf(nn) === -1) selEff.push(nn);
+        if (!effChips.querySelector('[data-eff="' + CSS.escape(nn) + '"]')) {
+          var nb = document.createElement("button");
+          nb.type = "button"; nb.className = "chip"; nb.setAttribute("data-eff", nn); nb.textContent = nn;
+          effChips.insertBefore(nb, document.getElementById("addeff"));
+        }
+        effChips.querySelector('[data-eff="' + CSS.escape(nn) + '"]').setAttribute("aria-pressed", "true");
+      }
+    });
+    var appChips = document.getElementById("appchips");
+    appChips.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-app]");
+      if (!b) return;
+      var n = +b.getAttribute("data-app");
+      selApp = selApp === n ? null : n;
+      Array.prototype.forEach.call(appChips.children, function (c) { c.setAttribute("aria-pressed", +c.getAttribute("data-app") === selApp); });
+    });
 
     var medChips = document.getElementById("medchips");
     if (medChips) medChips.addEventListener("click", function (e) {
@@ -343,6 +432,7 @@
       Array.prototype.forEach.call(medChips.children, function (c) { c.setAttribute("aria-pressed", c === b); });
       var m = medByName(selMed);
       if (m) mgInput.value = m.mg;
+      updVial();
     });
     var siteChips = document.getElementById("sitechips");
     if (siteChips) siteChips.addEventListener("click", function (e) {
@@ -364,8 +454,12 @@
         med: selMed,
         mg: mg,
         site: selSite || "",
-        notes: document.getElementById("f-notes").value.trim()
+        notes: document.getElementById("f-notes").value.trim(),
+        effects: selEff,
+        appetite: selApp
       };
+      var v = vialFor();
+      rec.vialId = v ? v.id : "";
       if (existing) {
         Object.assign(existing, rec);
       } else {
@@ -428,7 +522,23 @@
     html += '<div class="section-title">Body</div><div class="panel">' +
       '<div class="field"><span class="label">Height (used for BMI)</span><div class="inline">' +
       '<input id="hft" type="number" inputmode="numeric" min="0" step="1" aria-label="Height feet" placeholder="5" value="' + esc(ft) + '"><span class="unit">ft</span>' +
-      '<input id="hin" type="number" inputmode="decimal" min="0" max="11.9" step="any" aria-label="Height inches" placeholder="10" value="' + esc(inch) + '"><span class="unit">in</span></div></div></div>';
+      '<input id="hin" type="number" inputmode="decimal" min="0" max="11.9" step="any" aria-label="Height inches" placeholder="10" value="' + esc(inch) + '"><span class="unit">in</span></div></div>' +
+      '<div class="field"><label for="goal">Goal weight</label><div class="inline"><input id="goal" type="number" inputmode="decimal" min="0" step="any" placeholder="Optional" value="' + esc(s.goalLb || "") + '"><span class="unit">lb</span></div></div></div>';
+
+    html += '<div class="section-title">Side effects</div><div class="panel" id="effects">' +
+      '<p class="hint" style="margin-top:12px">These show as quick-tap chips on the shot form. Renaming one updates past shots.</p>' +
+      s.effectOptions.map(function (e, i) {
+        return '<div class="rowitem" data-i="' + i + '"><input class="grow" aria-label="Side effect name" value="' + esc(e) + '">' +
+          '<button type="button" class="small del" data-act="del" aria-label="Remove side effect">' + I.trash + "</button></div>";
+      }).join("") +
+      '<form class="addrow" id="addeffect"><input id="neweffect" placeholder="Add side effect" aria-label="New side effect"><button class="btn" type="submit">Add</button></form></div>';
+
+    var av = state.vials.filter(function (v) { return v.active; });
+    html += '<div class="section-title">Vials &amp; reports</div><div class="panel">' +
+      '<a class="navrow" href="#/vials">' + I.vial + '<span class="grow"><b>Vials</b><small>' +
+      esc(av.length ? av.map(function (v) { return v.med + (v.lot ? " · lot " + v.lot : ""); }).join("; ") : "Track compounded vials, lot numbers and syringe units") +
+      "</small></span>" + I.chevron + "</a>" +
+      '<a class="navrow" href="#/report">' + I.doc + '<span class="grow"><b>Doctor report</b><small>Printable summary for appointments</small></span>' + I.chevron + "</a></div>";
 
     html += '<div class="section-title">Your data</div><div class="panel"><div class="field">' +
       '<p class="hint">Everything is stored only on this device. Export a backup now and then — if you clear Safari data or delete the app, logs are gone.</p>' +
@@ -560,6 +670,39 @@
       s.heightIn = total > 24 && total < 108 ? total : null;
       save();
     }
+    document.getElementById("goal").addEventListener("change", function (e) {
+      var v = parseFloat(e.target.value);
+      s.goalLb = v > 0 ? v : null;
+      e.target.value = s.goalLb || "";
+      save();
+    });
+
+    // Side effects list
+    var effects = document.getElementById("effects");
+    effects.addEventListener("change", function (e) {
+      var row = e.target.closest("[data-i]");
+      if (!row) return;
+      var i = +row.getAttribute("data-i"), old = s.effectOptions[i], nn = e.target.value.trim();
+      if (!nn) { e.target.value = old; return; }
+      if (nn !== old && s.effectOptions.indexOf(nn) !== -1) { toast("That side effect already exists"); e.target.value = old; return; }
+      s.effectOptions[i] = nn;
+      state.logs.forEach(function (l) { l.effects = l.effects.map(function (x) { return x === old ? nn : x; }); });
+      save();
+    });
+    effects.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-act=del]"), row = e.target.closest("[data-i]");
+      if (!b || !row) return;
+      s.effectOptions.splice(+row.getAttribute("data-i"), 1);
+      save(); renderSettings();
+    });
+    document.getElementById("addeffect").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var nn = document.getElementById("neweffect").value.trim();
+      if (!nn) return;
+      if (s.effectOptions.indexOf(nn) !== -1) { toast("That side effect already exists"); return; }
+      s.effectOptions.push(nn); save(); renderSettings();
+    });
+
     document.getElementById("hft").addEventListener("change", saveHeight);
     document.getElementById("hin").addEventListener("change", saveHeight);
 
@@ -584,7 +727,7 @@
       r.onload = function () {
         try {
           var data = JSON.parse(r.result);
-          if (!data || !(Array.isArray(data.logs) || Array.isArray(data.weights) || Array.isArray(data.measures))) throw new Error("bad");
+          if (!data || !(Array.isArray(data.logs) || Array.isArray(data.weights) || Array.isArray(data.measures) || Array.isArray(data.vials))) throw new Error("bad");
           var incoming = normalize(data);
           var empty = !state.logs.length && !state.weights.length && !state.measures.length;
           var msg;
@@ -596,14 +739,16 @@
             var newLogs = notIn(incoming.logs, state.logs, function (l) { return l.date + "|" + l.med; });
             var newW = notIn(incoming.weights, state.weights, function (w) { return w.date; });
             var newM = notIn(incoming.measures, state.measures, function (m) { return m.date; });
+            var newV = notIn(incoming.vials, state.vials, function (v) { return v.id; });
             var skipped = incoming.logs.length + incoming.weights.length + incoming.measures.length - newLogs.length - newW.length - newM.length;
-            if (!newLogs.length && !newW.length && !newM.length) { toast("Everything in that file is already here"); return; }
+            if (!newLogs.length && !newW.length && !newM.length && !newV.length) { toast("Everything in that file is already here"); return; }
             msg = "Add " + describe(newLogs.length, newW.length, newM.length) + "?" +
               (skipped ? " " + skipped + " already here will be skipped." : "") + " Your settings stay as they are.";
             if (!confirm(msg)) return;
             state.logs = state.logs.concat(newLogs);
             state.weights = state.weights.concat(newW);
             state.measures = state.measures.concat(newM);
+            state.vials = state.vials.concat(newV);
             if (Array.isArray(data.logs)) incoming.settings.meds.forEach(function (m) {
               if (!medByName(m.name)) state.settings.meds.push({ id: uid(), name: m.name, mg: m.mg, offset: m.offset });
             });
@@ -672,6 +817,106 @@
     return html + "</div>";
   }
 
+
+  // ---------- Vials ----------
+  function vialById(id) { return state.vials.filter(function (v) { return v.id === id; })[0] || null; }
+  function activeVial(med) {
+    return state.vials.filter(function (v) { return v.active && v.med === med; })
+      .sort(function (a, b) { return (b.created || 0) - (a.created || 0); })[0] || null;
+  }
+  function vialTotal(v) { return v.strength && v.sizeMl ? v.strength * v.sizeMl : null; }
+  function vialRemaining(v, exceptLogId) {
+    var used = 0;
+    state.logs.forEach(function (l) { if (l.vialId === v.id && l.id !== exceptLogId) used += l.mg; });
+    var t = vialTotal(v);
+    return t == null ? null : Math.max(0, t - used);
+  }
+  function vialStatus(v) {
+    var rem = vialRemaining(v), m = medByName(v.med), dose = m ? m.mg : 0;
+    var doses = rem != null && dose > 0 ? Math.floor(rem / dose + 1e-9) : null;
+    var budDays = v.bud ? daysBetween(todayISO(), v.bud) : null;
+    var warn = (doses != null && doses <= 2) || (budDays != null && budDays <= 7);
+    var parts = [];
+    if (rem != null) parts.push(num(rem, 1).replace(/\.0$/, "") + " mg left" + (doses != null ? " (~" + plural(doses, "dose") + ")" : ""));
+    if (budDays != null) parts.push(budDays < 0 ? "past use-by date" : budDays === 0 ? "use by today" : "use by " + shortDate(v.bud));
+    return { rem: rem, doses: doses, budDays: budDays, warn: warn, text: parts.join(" · ") };
+  }
+
+  // ---------- Dose periods (consecutive shots at about the same dose) ----------
+  function dosePeriods() {
+    var periods = [];
+    byDate(state.logs, false).forEach(function (l) {
+      var p = periods[periods.length - 1];
+      if (p && p.med === l.med && Math.abs(l.mg - p.base) <= 0.6) {
+        p.shots++; p.end = l.date; p.min = Math.min(p.min, l.mg); p.max = Math.max(p.max, l.mg);
+      } else {
+        periods.push({ med: l.med, base: l.mg, min: l.mg, max: l.mg, start: l.date, end: l.date, shots: 1 });
+      }
+    });
+    periods.forEach(function (p, i) {
+      p.until = periods[i + 1] ? periods[i + 1].start : todayISO();
+      p.label = p.min === p.max ? fmtMg(p.min) : num(p.min, 1).replace(/\.0$/, "") + "–" + fmtMg(p.max);
+      var w0 = weightAt(p.start), w1 = weightAt(p.until);
+      p.change = w0 != null && w1 != null && w1.date > w0.date ? w1.lb - w0.lb : null;
+      p.weeks = Math.max(1, Math.round(daysBetween(p.start, p.until) / 7));
+    });
+    return periods;
+  }
+  function medShort(name) {
+    var w = name.split(/\s+/).filter(Boolean);
+    return w.length > 1 ? w.map(function (x) { return x[0].toUpperCase(); }).join("") : name;
+  }
+  function doseMarks() {
+    var ps = dosePeriods();
+    return ps.map(function (p, i) {
+      var switched = i > 0 && ps[i - 1].med !== p.med;
+      return { date: p.start, major: switched, label: (switched ? medShort(p.med) + " " : "") + num(p.base, 1).replace(/\.0$/, "") };
+    });
+  }
+  // Latest weigh-in on or before a date; if none, the first within a week after it.
+  function weightAt(iso) {
+    var ws = byDate(state.weights, false), before = null, after = null;
+    ws.forEach(function (w) { if (w.date <= iso) before = w; else if (!after) after = w; });
+    if (before) return before;
+    return after && daysBetween(iso, after.date) <= 7 ? after : null;
+  }
+
+  // ---------- Progress helpers ----------
+  function weightTrend(days) {
+    var ws = byDate(state.weights, false);
+    if (ws.length < 2) return null;
+    var last = ws[ws.length - 1].date;
+    var pts = ws.filter(function (w) { return daysBetween(w.date, last) <= days; });
+    if (pts.length < 2 || daysBetween(pts[0].date, last) < 14) pts = ws;
+    if (pts.length < 2 || daysBetween(pts[0].date, last) < 14) return null;
+    var xs = pts.map(function (w) { return daysBetween(pts[0].date, w.date); }), ys = pts.map(function (w) { return w.lb; });
+    var n = xs.length, mx = xs.reduce(function (a, b) { return a + b; }) / n, my = ys.reduce(function (a, b) { return a + b; }) / n;
+    var sxy = 0, sxx = 0;
+    xs.forEach(function (x, i) { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) * (x - mx); });
+    return sxx ? { perDay: sxy / sxx, from: pts[0].date } : null;
+  }
+  function goalInfo() {
+    var ws = byDate(state.weights, false), goal = state.settings.goalLb;
+    if (!ws.length) return null;
+    var first = ws[0], last = ws[ws.length - 1];
+    var info = { start: first, current: last, lost: first.lb - last.lb, pct: (first.lb - last.lb) / first.lb * 100, goal: goal };
+    if (goal) {
+      info.toGo = last.lb - goal;
+      info.progress = first.lb > goal ? Math.max(0, Math.min(1, (first.lb - last.lb) / (first.lb - goal))) : 1;
+      var tr = weightTrend(42);
+      if (tr && tr.perDay < 0 && info.toGo > 0) {
+        info.pace = tr.perDay * 7;
+        info.eta = addDays(last.date, Math.round(info.toGo / -tr.perDay));
+      }
+    }
+    return info;
+  }
+  function whtr() {
+    var h = state.settings.heightIn;
+    var m = byDate(state.measures, true).filter(function (e) { return e.values.waist != null; })[0];
+    return h && m ? { value: m.values.waist / h, date: m.date } : null;
+  }
+
   // ---------- Tab bar ----------
   var TABS = [
     { id: "home", href: "#/", label: "Home", icon: "home" },
@@ -697,13 +942,13 @@
     var raw = range / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
     return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
   }
-  function drawChart(el, pts, unit, dec, label) {
-    redraw = function () { drawChart(el, pts, unit, dec, label); };
+  function drawChart(el, pts, unit, dec, label, marks) {
+    redraw = function () { drawChart(el, pts, unit, dec, label, marks); };
     if (pts.length < 2) {
       el.innerHTML = '<p class="hint chart-empty">' + (pts.length ? "Add another entry to see a trend." : "No data yet.") + "</p>";
       return;
     }
-    var W = el.clientWidth || 320, H = 190, L = 40, R = 14, T = 14, B = 26;
+    var W = el.clientWidth || 320, H = 190, L = 40, R = 14, T = marks && marks.length ? 26 : 14, B = 26;
     var t0 = parseISO(pts[0].date).getTime(), t1 = parseISO(pts[pts.length - 1].date).getTime();
     var vs = pts.map(function (p) { return p.v; });
     var lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
@@ -724,6 +969,21 @@
     [[0, "start"], [mid, "middle"], [pts.length - 1, "end"]].forEach(function (a, i) {
       if (i === 1 && (pts.length < 3 || Math.abs(xy[mid][0] - xy[0][0]) < 60 || Math.abs(xy[pts.length - 1][0] - xy[mid][0]) < 60)) return;
       svg += '<text class="ax" x="' + xy[a[0]][0] + '" y="' + (H - 6) + '" text-anchor="' + a[1] + '">' + esc(shortDate(pts[a[0]].date)) + "</text>";
+    });
+    var inRange = (marks || []).map(function (m) {
+      var t = parseISO(m.date).getTime();
+      return t >= t0 && t <= t1 ? { x: X(t), label: m.label, major: m.major } : null;
+    }).filter(Boolean);
+    var placed = [];
+    inRange.forEach(function (m) {
+      svg += '<line class="mark' + (m.major ? " major" : "") + '" x1="' + m.x + '" x2="' + m.x + '" y1="' + (T - 4) + '" y2="' + (H - B) + '"/>';
+    });
+    // Medication switches get their label first, then the rest from newest to oldest, skipping any that would overlap.
+    inRange.filter(function (m) { return m.major; }).concat(inRange.filter(function (m) { return !m.major; }).reverse()).forEach(function (m) {
+      var w = m.label.length * 6 + 6;
+      if (placed.some(function (q) { return Math.abs(q.x - m.x) < (q.w + w) / 2; })) return;
+      placed.push({ x: m.x, w: w });
+      svg += '<text class="marklbl" x="' + Math.max(L + w / 2, Math.min(W - R - w / 2, m.x)) + '" y="' + (T - 8) + '" text-anchor="middle">' + esc(m.label) + "</text>";
     });
     svg += '<path class="line" d="M' + xy.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join("L") + '"/>';
     if (pts.length <= 40) xy.forEach(function (p) { svg += '<circle class="pt" cx="' + p[0] + '" cy="' + p[1] + '" r="3.5"/>'; });
@@ -766,13 +1026,16 @@
         '<a class="btn linkbtn" href="#/weight/new">Add your first weigh-in</a></div>';
       return;
     }
-    var first = ws[0], last = ws[ws.length - 1], b = bmi(last.lb);
+    var last = ws[ws.length - 1], b = bmi(last.lb), gi = goalInfo();
     html += '<div class="stats">' +
       stat("Current", num(last.lb, 1), "lb", shortDate(last.date)) +
       (b ? stat("BMI", num(b, 1), "", bmiClass(b)) : stat("BMI", "—", "", '<a href="#/settings">Set height</a>', true)) +
-      stat("Change", ws.length > 1 ? (last.lb - first.lb < 0 ? "−" : "+") + num(Math.abs(last.lb - first.lb), 1) : "—", ws.length > 1 ? "lb" : "", ws.length > 1 ? "since " + shortDate(first.date) : "") +
+      stat("Lost", ws.length > 1 ? num(gi.pct, 1) : "—", ws.length > 1 ? "%" : "", ws.length > 1 ? signed(-gi.lost, 1) + " lb total" : "") +
       "</div>";
-    html += '<div class="panel chart-panel"><h2>Weight (lb)</h2><div class="chart" id="chart"></div></div>';
+    html += goalPanel(gi);
+    html += '<div class="panel chart-panel"><h2>Weight (lb)</h2><div class="chart" id="chart"></div>' +
+      (state.logs.length ? '<p class="hint chart-note">Dashed lines mark dose changes (mg).</p>' : "") + "</div>";
+    html += byDoseTable();
     var desc = ws.slice().reverse();
     html += monthGroups(desc, function (w, i) {
       var prev = desc[i + 1], bb = bmi(w.lb);
@@ -782,7 +1045,35 @@
         (prev ? "<span>" + esc(delta(w.lb - prev.lb, 1, "lb")) + "</span>" : "<span>first entry</span>") + "</div></div></a>";
     });
     app.innerHTML = html;
-    drawChart(document.getElementById("chart"), ws.map(function (w) { return { date: w.date, v: w.lb }; }), "lb", 1, "Weight");
+    drawChart(document.getElementById("chart"), ws.map(function (w) { return { date: w.date, v: w.lb }; }), "lb", 1, "Weight", doseMarks());
+  }
+
+  function goalPanel(gi) {
+    if (!gi) return "";
+    if (!gi.goal) return '<p class="hint goal-hint"><a href="#/settings">Set a goal weight</a> to track progress toward it.</p>';
+    var html = '<div class="panel goal"><div class="goal-row"><span><b>Goal ' + esc(num(gi.goal, 1).replace(/\.0$/, "")) + " lb</b></span><span>" +
+      (gi.toGo > 0 ? esc(num(gi.toGo, 1)) + " lb to go" : "Goal reached") + "</span></div>" +
+      '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(gi.progress * 100) + '"><span style="width:' + (gi.progress * 100).toFixed(1) + '%"></span></div>' +
+      '<div class="goal-sub">' + Math.round(gi.progress * 100) + "% of the way from " + esc(num(gi.start.lb, 1)) + " lb";
+    if (gi.eta) html += " · at your recent pace (" + esc(num(-gi.pace, 1)) + " lb/week) around " + esc(fmtDate(gi.eta));
+    return html + "</div></div>";
+  }
+  function byDoseTable() {
+    var ps = dosePeriods();
+    if (!ps.length) return "";
+    var hasW = state.weights.length > 0;
+    var html = '<div class="panel"><h2>Weight change by dose</h2><table class="tbl"><thead><tr><th>Dose</th><th>From</th><th>Wks</th><th>Change</th><th>/wk</th></tr></thead><tbody>';
+    ps.forEach(function (p, i) {
+      var switched = i > 0 && ps[i - 1].med !== p.med;
+      html += "<tr" + (switched ? ' class="switch"' : "") + "><td>" + esc(p.label) + (switched || i === 0 ? '<span class="tmed">' + esc(p.med) + "</span>" : "") + "</td>" +
+        "<td>" + esc(shortDate(p.start)) + "</td><td>" + p.weeks + "</td>" +
+        "<td>" + (p.change != null ? esc(signed(p.change, 1)) : "—") + "</td>" +
+        "<td>" + (p.change != null ? esc(signed(p.change / p.weeks, 1)) : "—") + "</td></tr>";
+    });
+    html += "</tbody></table>";
+    if (!hasW) html += '<p class="hint">Weight changes fill in once you have weigh-ins.</p>';
+    html += '<p class="hint">Change is lb, from the weigh-in nearest the start of each dose to the start of the next. Doses within 0.6 mg of each other are grouped.</p>';
+    return html + "</div>";
   }
   function stat(label, value, unit, sub, subHtml) {
     return '<div class="stat"><div class="stat-label">' + esc(label) + '</div><div class="stat-value">' + esc(value) +
@@ -852,6 +1143,11 @@
     html += '<div class="stats">' +
       stat("Latest " + mLabel(key), num(last.v, 2), "in", shortDate(last.date)) +
       stat("Change", series.length > 1 ? (last.v - first.v < 0 ? "−" : "+") + num(Math.abs(last.v - first.v), 2) : "—", series.length > 1 ? "in" : "", series.length > 1 ? "since " + shortDate(first.date) : "") +
+      (function () {
+        var r = whtr();
+        if (r) return stat("Waist ÷ height", num(r.value, 2), "", r.value < 0.5 ? "under 0.5 target" : "target is under 0.5");
+        return state.settings.heightIn ? "" : stat("Waist ÷ height", "—", "", '<a href="#/settings">Set height</a>', true);
+      })() +
       "</div>";
     html += '<div class="panel chart-panel"><h2>' + esc(mLabel(key)) + ' (in)</h2><div class="chart" id="chart"></div></div>';
     var desc = ms.slice().reverse();
@@ -943,6 +1239,13 @@
         '<a class="dash-body" href="#/log/' + encodeURIComponent(last.id) + '"><div class="dash-k">Last shot</div>' +
         '<div class="dash-title">' + esc(ordinal(nums[last.id]) + " " + last.med) + "</div>" +
         '<div class="dash-sub">' + esc(fmtMg(last.mg) + (last.site ? " · " + last.site : "") + " · " + fmtDate(last.date)) + "</div></a>" +
+        (function () {
+          var v = activeVial(last.med);
+          if (!v) return "";
+          var st = vialStatus(v);
+          return '<a class="vialline' + (st.warn ? " warn" : "") + '" href="#/vials">' + (st.warn ? I.alert : I.vial) +
+            "<span>Vial" + (v.lot ? " " + esc(v.lot) : "") + (st.text ? " · " + esc(st.text) : "") + "</span></a>";
+        })() +
         '<div class="minis">' + mini("Total shots", String(state.logs.length)) +
         mini("Days since", String(Math.max(0, daysBetween(last.date, todayISO())))) +
         mini("Current dose", fmtMg(last.mg)) + "</div>";
@@ -962,8 +1265,10 @@
         sparkline(ws.slice(-20).map(function (w) { return w.lb; })) + "</a>" +
         '<div class="minis">' +
         mini("BMI", b ? num(b, 1) : "—", b ? bmiClass(b) : "set height") +
-        mini("Change", ws.length > 1 ? signed(lw.lb - fw.lb, 1) + " lb" : "—", ws.length > 1 ? "since " + shortDate(fw.date) : "") +
-        mini("Weigh-ins", String(ws.length)) + "</div>";
+        mini("Lost", ws.length > 1 ? num((fw.lb - lw.lb) / fw.lb * 100, 1) + "%" : "—", ws.length > 1 ? signed(lw.lb - fw.lb, 1) + " lb" : "") +
+        (state.settings.goalLb ?
+          mini("To goal", lw.lb > state.settings.goalLb ? num(lw.lb - state.settings.goalLb, 1) + " lb" : "Reached", "goal " + num(state.settings.goalLb, 1).replace(/\.0$/, "")) :
+          mini("Weigh-ins", String(ws.length))) + "</div>";
     } else {
       html += '<p class="dash-empty">No weigh-ins yet. <a href="#/weight/new">Add one</a></p>';
     }
@@ -988,6 +1293,7 @@
       html += '<p class="dash-empty">No measurements yet. <a href="#/measure/new">Add some</a></p>';
     }
     html += "</section>";
+    html += '<a class="btn secondary linkbtn report-link" href="#/report">' + I.doc + " Doctor report</a>";
 
     app.innerHTML = html;
     // Tapping a measurement tile opens that site's chart.
@@ -996,9 +1302,245 @@
     });
   }
 
+  // ---------- Vials pages ----------
+  function renderVials() {
+    var vs = state.vials.slice().sort(function (a, b) {
+      return (b.active - a.active) || ((b.opened || "") > (a.opened || "") ? 1 : -1);
+    });
+    var html = topbar("Vials", '<a class="iconbtn" href="#/settings" aria-label="Back">' + I.back + "</a>",
+      '<a class="iconbtn" href="#/vials/new" aria-label="Add vial">' + I.plus + "</a>");
+    html += '<p class="hint page-hint">For compounded medication drawn from a vial. The shot form uses the in-use vial to show syringe units, and the lot number is kept in case of a recall.</p>';
+    if (!vs.length) {
+      app.innerHTML = html + '<div class="empty"><div class="tile">' + I.vial + '</div><p>No vials yet.</p><a class="btn linkbtn" href="#/vials/new">Add your current vial</a></div>';
+      return;
+    }
+    html += '<div class="list">' + vs.map(function (v) {
+      var st = vialStatus(v), tot = vialTotal(v);
+      var shots = state.logs.filter(function (l) { return l.vialId === v.id; }).length;
+      return '<a class="card slim" href="#/vials/' + encodeURIComponent(v.id) + '"><div class="body">' +
+        '<div class="row1"><div class="title">' + esc(v.med) + '</div><div class="date">' + (v.active ? '<span class="pill">In use</span>' : "Finished") + "</div></div>" +
+        '<div class="meta">' + (v.strength ? "<span>" + esc(num(v.strength, 2).replace(/\.?0+$/, "")) + " mg/mL</span>" : "") +
+        (v.sizeMl ? "<span>" + esc(num(v.sizeMl, 2).replace(/\.?0+$/, "")) + " mL vial</span>" : "") +
+        (v.lot ? "<span>Lot " + esc(v.lot) + "</span>" : "") + "</div>" +
+        (v.compoundedWith ? '<div class="note">With ' + esc(v.compoundedWith) + "</div>" : "") +
+        '<div class="note">' + esc([v.pharmacy, v.opened ? "opened " + shortDate(v.opened) : "", plural(shots, "shot")].filter(Boolean).join(" · ")) + "</div>" +
+        (tot && v.active ? '<div class="bar' + (st.warn ? " warn" : "") + '"><span style="width:' + (st.rem / tot * 100).toFixed(1) + '%"></span></div>' : "") +
+        (v.active && st.text ? '<div class="note' + (st.warn ? " warntext" : "") + '">' + esc(st.text) + "</div>" : "") +
+        "</div></a>";
+    }).join("") + "</div>";
+    app.innerHTML = html;
+  }
+
+  function renderVialForm(id) {
+    var existing = id ? vialById(id) : null;
+    if (id && !existing) { go("#/vials"); return; }
+    var dm = defaultMed();
+    var v = existing ? Object.assign({}, existing) : {
+      med: dm ? dm.name : "", strength: "", sizeMl: "", compoundedWith: "", lot: "", pharmacy: "",
+      opened: todayISO(), bud: "", active: true
+    };
+    var html = topbar(existing ? "Edit Vial" : "Add Vial", '<a class="iconbtn" href="#/vials" aria-label="Back">' + I.back + "</a>", "");
+    html += '<form id="vform" autocomplete="off"><div class="panel">' +
+      '<div class="field"><span class="label" id="lbl-vmed">Medication</span><div class="chips" role="group" aria-labelledby="lbl-vmed" id="vmed">' +
+      state.settings.meds.map(function (m) {
+        return '<button type="button" class="chip" data-med="' + esc(m.name) + '" aria-pressed="' + (m.name === v.med) + '">' + esc(m.name) + "</button>";
+      }).join("") + "</div></div>" +
+      '<div class="field"><span class="label">Strength and size (from the vial label)</span><div class="inline">' +
+      '<input id="v-str" type="number" inputmode="decimal" step="any" min="0" placeholder="10" aria-label="Strength in mg per mL" value="' + esc(v.strength || "") + '"><span class="unit">mg/mL</span>' +
+      '<input id="v-ml" type="number" inputmode="decimal" step="any" min="0" placeholder="2.5" aria-label="Vial size in mL" value="' + esc(v.sizeMl || "") + '"><span class="unit">mL</span></div>' +
+      '<p class="hint" id="v-total"></p></div>' +
+      '<div class="field"><label for="v-with">Compounded with</label><input id="v-with" placeholder="e.g. B12 (cyanocobalamin), niacinamide" value="' + esc(v.compoundedWith) + '"></div>' +
+      '<div class="field"><label for="v-lot">Lot number</label><input id="v-lot" autocapitalize="characters" value="' + esc(v.lot) + '"></div>' +
+      '<div class="field"><label for="v-ph">Pharmacy</label><input id="v-ph" value="' + esc(v.pharmacy) + '"></div>' +
+      '<div class="field"><span class="label">Dates</span><div class="mform">' +
+      '<label>Opened<input id="v-open" type="date" value="' + esc(v.opened) + '"></label>' +
+      '<label>Use by (BUD)<input id="v-bud" type="date" value="' + esc(v.bud) + '"></label></div></div>' +
+      '<div class="field"><label class="check"><input type="checkbox" id="v-active"' + (v.active ? " checked" : "") + "> In use (the shot form uses this vial)</label>" +
+      (existing ? "" : '<label class="check"><input type="checkbox" id="v-back" checked> Count shots of this medication since the opened date toward this vial</label>') +
+      "</div></div>" +
+      '<button class="btn" type="submit">' + (existing ? "Save changes" : "Save vial") + "</button>" +
+      (existing ? '<button class="btn danger" type="button" id="del">Delete this vial</button>' : "") + "</form>";
+    app.innerHTML = html;
+    var selMed = v.med;
+    var vmed = document.getElementById("vmed");
+    vmed.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-med]");
+      if (!b) return;
+      selMed = b.getAttribute("data-med");
+      Array.prototype.forEach.call(vmed.children, function (c) { c.setAttribute("aria-pressed", c === b); });
+    });
+    var strIn = document.getElementById("v-str"), mlIn = document.getElementById("v-ml"), tot = document.getElementById("v-total");
+    function upd() {
+      var a = parseFloat(strIn.value), b = parseFloat(mlIn.value);
+      tot.textContent = a > 0 && b > 0 ? "Holds " + num(a * b, 1).replace(/\.0$/, "") + " mg in total." : "";
+    }
+    strIn.addEventListener("input", upd); mlIn.addEventListener("input", upd); upd();
+    document.getElementById("vform").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!selMed) { toast("Pick a medication"); return; }
+      var rec = {
+        med: selMed,
+        strength: parseFloat(strIn.value) > 0 ? parseFloat(strIn.value) : null,
+        sizeMl: parseFloat(mlIn.value) > 0 ? parseFloat(mlIn.value) : null,
+        compoundedWith: document.getElementById("v-with").value.trim(),
+        lot: document.getElementById("v-lot").value.trim(),
+        pharmacy: document.getElementById("v-ph").value.trim(),
+        opened: document.getElementById("v-open").value,
+        bud: document.getElementById("v-bud").value,
+        active: document.getElementById("v-active").checked
+      };
+      var target = existing;
+      if (existing) Object.assign(existing, rec);
+      else { target = Object.assign({ id: uid(), created: Date.now() }, rec); state.vials.push(target); }
+      if (target.active) state.vials.forEach(function (o) { if (o !== target && o.med === target.med) o.active = false; });
+      var back = document.getElementById("v-back");
+      if (back && back.checked && target.opened) {
+        state.logs.forEach(function (l) { if (l.med === target.med && l.date >= target.opened && !l.vialId) l.vialId = target.id; });
+      }
+      save(); toast(existing ? "Vial updated" : "Vial saved"); go("#/vials");
+    });
+    var del = document.getElementById("del");
+    if (del) del.addEventListener("click", function () {
+      if (!confirm("Delete this vial? Shots stay, but lose their link to it.")) return;
+      state.vials = state.vials.filter(function (x) { return x.id !== existing.id; });
+      state.logs.forEach(function (l) { if (l.vialId === existing.id) l.vialId = ""; });
+      save(); toast("Vial deleted"); go("#/vials");
+    });
+  }
+
+  // ---------- Doctor report ----------
+  function renderReport() {
+    var logs = byDate(state.logs, false), ws = byDate(state.weights, false), ms = byDate(state.measures, false);
+    var last = logs[logs.length - 1], gi = goalInfo(), ps = dosePeriods();
+    var html = topbar("Doctor Report", '<a class="iconbtn no-print" href="#/" aria-label="Back">' + I.back + "</a>", "");
+    html += '<div class="no-print report-actions"><button class="btn" type="button" id="print">Print or save as PDF</button>' +
+      '<button class="btn secondary" type="button" id="share">Share as text</button></div>';
+    html += '<article class="report">';
+    var longD = function (iso) { return parseISO(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
+    html += '<header class="rhead"><h2>Treatment summary</h2><p>' + esc((logs.length ? "Covers " + longD(logs[0].date) + " – " + longD(logs[logs.length - 1].date) + " · " : "") +
+      "Prepared " + longD(todayISO())) + "</p></header>";
+
+    // Medication
+    html += '<section><h3>Medication</h3>';
+    if (last) {
+      var v = activeVial(last.med) || vialById(last.vialId);
+      var gaps = [];
+      logs.slice(-9).forEach(function (l, i, arr) { if (i) gaps.push(daysBetween(arr[i - 1].date, l.date)); });
+      var avgGap = gaps.length ? gaps.reduce(function (a, b) { return a + b; }) / gaps.length : null;
+      html += '<dl class="kv">' +
+        kv("Current", last.med + ", " + fmtMg(last.mg)) +
+        kv("Last dose", fmtDate(last.date) + (last.site ? " · " + last.site : "")) +
+        kv("Total doses", logs.length + " since " + fmtDate(logs[0].date)) +
+        (avgGap ? kv("Dose interval", "avg " + num(avgGap, 1).replace(/\.0$/, "") + " days (last " + gaps.length + ")") : "") +
+        (v ? kv("Vial", [v.strength ? num(v.strength, 2).replace(/\.?0+$/, "") + " mg/mL" : "", v.compoundedWith ? "with " + v.compoundedWith : "",
+          v.lot ? "lot " + v.lot : "", v.pharmacy, v.bud ? "use by " + fmtDate(v.bud) : ""].filter(Boolean).join(" · ")) : "") +
+        "</dl>";
+    } else html += "<p>No doses logged.</p>";
+    html += "</section>";
+
+    // Dose history
+    if (ps.length) {
+      html += '<section><h3>Dose history</h3><table class="tbl"><thead><tr><th>Dose</th><th>Dates</th><th>Doses</th><th>Weight Δ</th></tr></thead><tbody>' +
+        ps.map(function (p, i) {
+          var sw = i > 0 && ps[i - 1].med !== p.med;
+          return "<tr" + (sw ? ' class="switch"' : "") + "><td>" + esc(p.label) + (sw || i === 0 ? '<span class="tmed">' + esc(p.med) + "</span>" : "") +
+            "</td><td>" + esc(shortDate(p.start) + (p.end !== p.start ? " – " + shortDate(p.end) : "")) + "</td><td>" + p.shots + "</td><td>" +
+            (p.change != null ? esc(signed(p.change, 1) + " lb") : "—") + "</td></tr>";
+        }).join("") + "</tbody></table></section>";
+    }
+
+    // Weight
+    html += '<section><h3>Weight</h3>';
+    if (ws.length) {
+      var b0 = bmi(gi.start.lb), b1 = bmi(gi.current.lb), tr = weightTrend(42);
+      html += '<dl class="kv">' +
+        kv("Starting", num(gi.start.lb, 1) + " lb (" + fmtDate(gi.start.date) + ")" + (b0 ? " · BMI " + num(b0, 1) : "")) +
+        kv("Current", num(gi.current.lb, 1) + " lb (" + fmtDate(gi.current.date) + ")" + (b1 ? " · BMI " + num(b1, 1) + " " + bmiClass(b1) : "")) +
+        (ws.length > 1 ? kv("Total change", signed(-gi.lost, 1) + " lb (" + signed(-gi.pct, 1) + "% of body weight)") : "") +
+        (tr ? kv("Recent pace", signed(tr.perDay * 7, 1) + " lb/week since " + fmtDate(tr.from)) : "") +
+        (gi.goal ? kv("Goal", num(gi.goal, 1).replace(/\.0$/, "") + " lb" + (gi.toGo > 0 ? " · " + num(gi.toGo, 1) + " lb to go" : " · reached")) : "") +
+        "</dl>" + (ws.length > 1 ? '<div class="chart" id="rchart"></div>' : "");
+    } else html += "<p>No weigh-ins logged.</p>";
+    html += "</section>";
+
+    // Measurements
+    if (ms.length) {
+      var r = whtr();
+      html += '<section><h3>Body measurements (in)</h3><table class="tbl"><thead><tr><th>Site</th><th>First</th><th>Latest</th><th>Change</th></tr></thead><tbody>';
+      MEASURES.forEach(function (m) {
+        var s2 = ms.filter(function (e) { return e.values[m.key] != null; });
+        if (!s2.length) return;
+        var a = s2[0], z = s2[s2.length - 1];
+        html += "<tr><td>" + esc(m.label) + "</td><td>" + esc(num(a.values[m.key], 2)) + ' <span class="tmut">' + esc(shortDate(a.date)) + "</span></td><td>" +
+          esc(num(z.values[m.key], 2)) + ' <span class="tmut">' + esc(shortDate(z.date)) + "</span></td><td>" +
+          (s2.length > 1 ? esc(signed(z.values[m.key] - a.values[m.key], 2)) : "—") + "</td></tr>";
+      });
+      html += "</tbody></table>" + (r ? '<p class="rnote">Waist-to-height ratio: ' + esc(num(r.value, 2)) + " (" + esc(fmtDate(r.date)) + ")</p>" : "") + "</section>";
+    }
+
+    // Side effects
+    var withFx = logs.filter(function (l) { return l.effects.length || l.appetite; });
+    html += '<section><h3>Side effects &amp; appetite</h3>';
+    if (withFx.length) {
+      var counts = {};
+      logs.forEach(function (l) {
+        l.effects.forEach(function (e) {
+          var c = counts[e] || (counts[e] = { n: 0, last: null, doses: {} });
+          c.n++; c.last = l.date; c.doses[fmtMg(l.mg)] = true;
+        });
+      });
+      var names = Object.keys(counts).sort(function (a, b) { return counts[b].n - counts[a].n; });
+      if (names.length) {
+        html += '<table class="tbl"><thead><tr><th>Effect</th><th>Weeks</th><th>Most recent</th><th>At dose</th></tr></thead><tbody>' +
+          names.map(function (n) {
+            return "<tr><td>" + esc(n) + "</td><td>" + counts[n].n + "</td><td>" + esc(shortDate(counts[n].last)) + "</td><td>" + esc(Object.keys(counts[n].doses).join(", ")) + "</td></tr>";
+          }).join("") + "</tbody></table>";
+      } else html += "<p>None reported.</p>";
+      var apps = logs.filter(function (l) { return l.appetite; });
+      if (apps.length) {
+        var avg = function (arr) { return arr.reduce(function (a, l) { return a + l.appetite; }, 0) / arr.length; };
+        html += '<p class="rnote">Appetite (1 = barely hungry, 5 = normal): average ' + esc(num(avg(apps), 1)) + " over " + plural(apps.length, "week") +
+          (apps.length > 4 ? "; last 4 weeks " + esc(num(avg(apps.slice(-4)), 1)) : "") + ".</p>";
+      }
+      html += '<p class="rnote">Tracked since ' + esc(fmtDate(withFx[0].date)) + ".</p>";
+    } else html += "<p>None recorded in the app yet.</p>";
+    html += "</section>";
+
+    // Recent doses
+    if (logs.length) {
+      html += '<section><h3>Recent doses</h3><table class="tbl"><thead><tr><th>Date</th><th>Dose</th><th>Site</th><th>Notes</th></tr></thead><tbody>' +
+        logs.slice(-8).reverse().map(function (l) {
+          return "<tr><td>" + esc(shortDate(l.date)) + "</td><td>" + esc(fmtMg(l.mg)) + (l.med !== last.med ? '<span class="tmed">' + esc(l.med) + "</span>" : "") +
+            "</td><td>" + esc(l.site) + "</td><td>" + esc(l.effects.concat(l.notes ? [l.notes] : []).join("; ")) + "</td></tr>";
+        }).join("") + "</tbody></table></section>";
+    }
+
+    // Questions
+    html += '<section><h3>Questions for my doctor</h3>' +
+      '<textarea id="rnotes" class="no-print" placeholder="Type questions or topics to bring up. They\'re saved and included in the printout.">' + esc(state.settings.reportNotes) + "</textarea>" +
+      '<div class="print-only rnotes-print" id="rnotes-print"></div></section>';
+    html += "</article>";
+    app.innerHTML = html;
+
+    var notes = document.getElementById("rnotes"), notesPrint = document.getElementById("rnotes-print");
+    function syncNotes() { notesPrint.textContent = notes.value.trim() || "—"; }
+    notes.addEventListener("input", function () { state.settings.reportNotes = notes.value; syncNotes(); save(); });
+    syncNotes();
+    document.getElementById("print").addEventListener("click", function () { window.print(); });
+    document.getElementById("share").addEventListener("click", function () {
+      var text = document.querySelector(".report").innerText.replace(/\n{3,}/g, "\n\n");
+      if (navigator.share) navigator.share({ title: "Treatment summary", text: text }).catch(function () { /* cancelled */ });
+      else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast("Copied to clipboard"); });
+    });
+    var rc = document.getElementById("rchart");
+    if (rc) drawChart(rc, ws.map(function (w) { return { date: w.date, v: w.lb }; }), "lb", 1, "Weight", doseMarks());
+  }
+  function kv(k, v) { return "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>"; }
+
   // ---------- Router ----------
   function route() {
     var h = location.hash.replace(/^#/, "") || "/";
+    redraw = null;
     window.scrollTo(0, 0);
     var tab = "home", form = false;
     if (h === "/new") { renderForm(null); form = true; }
@@ -1009,6 +1551,9 @@
     else if (h === "/measure") { renderMeasure(); tab = "measure"; }
     else if (h.indexOf("/measure/") === 0) { renderMeasureForm(h.slice(9) === "new" ? null : decodeURIComponent(h.slice(9))); form = true; }
     else if (h === "/shots") { renderHistory(); tab = "shots"; }
+    else if (h === "/vials") { renderVials(); form = true; }
+    else if (h.indexOf("/vials/") === 0) { renderVialForm(h.slice(7) === "new" ? null : decodeURIComponent(h.slice(7))); form = true; }
+    else if (h === "/report") { renderReport(); form = true; }
     else renderDashboard();
     renderTabs(form ? null : tab);
   }
