@@ -121,7 +121,8 @@
     if (!s || typeof s !== "object") return d;
     var st = s.settings || {};
     var meds = Array.isArray(st.meds) ? st.meds.filter(function (m) { return m && m.name; }).map(function (m) {
-      return { id: m.id || uid(), name: String(m.name), mg: Number(m.mg) || 0, offset: Math.max(0, parseInt(m.offset, 10) || 0) };
+      return { id: m.id || uid(), name: String(m.name), mg: Number(m.mg) || 0, offset: Math.max(0, parseInt(m.offset, 10) || 0),
+        compoundedWith: String(m.compoundedWith || "") };
     }) : d.settings.meds;
     var out = {
       version: 1,
@@ -136,6 +137,8 @@
           effects: Array.isArray(l.effects) ? l.effects.map(String).filter(Boolean) : [],
           appetite: l.appetite >= 1 && l.appetite <= 5 ? Math.round(l.appetite) : null,
           vialId: l.vialId ? String(l.vialId) : "",
+          lot: String(l.lot || ""),
+          compoundedWith: String(l.compoundedWith || ""),
           created: l.created || Date.now()
         };
       }) : [],
@@ -275,6 +278,7 @@
         '<div class="date">' + esc(fmtDate(l.date)) + "</div></div>" +
         '<div class="meta"><span>' + I.syringe + esc(fmtMg(l.mg)) + "</span>" +
         (l.site ? "<span>" + I.person + esc(l.site) + "</span>" : "") + "</div>" +
+        (lotLine(l) ? '<div class="note">' + esc(lotLine(l)) + "</div>" : "") +
         (l.effects.length || l.appetite ? '<div class="note">' + esc(l.effects.join(", ") +
           (l.appetite ? (l.effects.length ? " · " : "") + "Appetite " + l.appetite + "/5" : "")) + "</div>" : "") +
         (l.notes ? '<div class="note">' + esc(l.notes) + "</div>" : "") +
@@ -300,6 +304,32 @@
       '<div class="sub">Due ' + esc(fmtDate(due)) + (site ? " · " + esc(site) : "") + "</div></div></a>";
   }
 
+  // ---------- Lot / compounded-with defaults ----------
+  var COMPOUND_SUGGESTIONS = ["Glycine", "B12 (cyanocobalamin)", "Niacinamide (B3)", "Pyridoxine (B6)", "L-carnitine"];
+  function compoundOptions() {
+    var all = COMPOUND_SUGGESTIONS.slice();
+    function add(v) { if (v && all.indexOf(v) === -1) all.push(v); }
+    state.settings.meds.forEach(function (m) { add(m.compoundedWith); });
+    state.logs.forEach(function (l) { add(l.compoundedWith); });
+    state.vials.forEach(function (v) { add(v.compoundedWith); });
+    return all;
+  }
+  function datalist(id) {
+    return '<datalist id="' + id + '">' + compoundOptions().map(function (o) { return '<option value="' + esc(o) + '">'; }).join("") + "</datalist>";
+  }
+  // Compounded-with comes from the medication's default in Settings; lot carries over from the in-use vial or the last shot.
+  function shotDefaults(medName) {
+    var m = medByName(medName), v = activeVial(medName);
+    var prev = sortedLogsDesc().filter(function (l) { return l.med === medName && l.lot; })[0];
+    return {
+      lot: (v && v.lot) || (prev ? prev.lot : ""),
+      compoundedWith: (m && m.compoundedWith) || (v && v.compoundedWith) || ""
+    };
+  }
+  function lotLine(l) {
+    return [l.lot ? "Lot " + l.lot : "", l.compoundedWith ? "with " + l.compoundedWith : ""].filter(Boolean).join(" · ");
+  }
+
   // ---------- New / edit log ----------
   function renderForm(id) {
     var existing = id ? state.logs.filter(function (l) { return l.id === id; })[0] : null;
@@ -313,8 +343,11 @@
       notes: "",
       effects: [],
       appetite: null,
-      vialId: ""
+      vialId: "",
+      lot: "",
+      compoundedWith: ""
     };
+    if (!existing) Object.assign(log, shotDefaults(log.med));
     var suggested = existing ? null : log.site;
     var medNames = state.settings.meds.map(function (m) { return m.name; });
     if (log.med && medNames.indexOf(log.med) === -1) medNames.push(log.med);
@@ -343,6 +376,11 @@
     html += '<div class="field"><label for="f-mg">Dose</label><div class="inline">' +
       '<input id="f-mg" type="number" inputmode="decimal" step="any" min="0" required value="' + esc(log.mg) + '">' +
       '<span class="unit">mg</span></div><div id="vialinfo"></div></div>';
+    html += '<div class="field"><span class="label">Vial</span><div class="mform">' +
+      '<label>Lot #<input id="f-lot" autocapitalize="characters" autocomplete="off" placeholder="From the vial label" value="' + esc(log.lot) + '"></label>' +
+      '<label>Compounded with<input id="f-cw" list="cw-list" autocomplete="off" placeholder="e.g. Glycine" value="' + esc(log.compoundedWith) + '"></label></div>' +
+      datalist("cw-list") +
+      '<p class="hint">Lot # carries over from your last shot, so change it when you open a new vial. Set the compounded-with default in Settings.</p></div>';
 
     html += '<div class="field"><span class="label" id="lbl-site">Injection site</span>';
     if (sites.length) {
@@ -436,6 +474,9 @@
       Array.prototype.forEach.call(medChips.children, function (c) { c.setAttribute("aria-pressed", c === b); });
       var m = medByName(selMed);
       if (m) mgInput.value = m.mg;
+      var d = shotDefaults(selMed);
+      document.getElementById("f-lot").value = d.lot;
+      document.getElementById("f-cw").value = d.compoundedWith;
       updVial();
     });
     var siteChips = document.getElementById("sitechips");
@@ -460,7 +501,9 @@
         site: selSite || "",
         notes: document.getElementById("f-notes").value.trim(),
         effects: selEff,
-        appetite: selApp
+        appetite: selApp,
+        lot: document.getElementById("f-lot").value.trim(),
+        compoundedWith: document.getElementById("f-cw").value.trim()
       };
       var v = vialFor();
       rec.vialId = v ? v.id : "";
@@ -492,7 +535,7 @@
     var html = topbar("Settings", "", "");
 
     html += '<div class="section-title">Medications</div><div class="panel" id="meds">';
-    html += '<p class="hint" style="margin-top:12px">Star the default. Picking a medication fills in its dose. "Prior shots" counts shots taken before you started using this app, so numbering continues.</p>';
+    html += '<p class="hint" style="margin-top:12px">Star the default. Picking a medication fills in its dose. "Prior shots" counts shots taken before you started using this app, so numbering continues. "Compounded with" pre-fills new shots.</p>';
     s.meds.forEach(function (m) {
       var isDef = m.id === s.defaultMedId;
       html += '<div class="medrow" data-id="' + esc(m.id) + '"><div class="rowitem">' +
@@ -500,8 +543,10 @@
         '<input class="grow" data-f="name" aria-label="Medication name" value="' + esc(m.name) + '">' +
         '<button type="button" class="small del" data-act="del" aria-label="Remove medication">' + I.trash + "</button></div>" +
         '<div class="medsub"><label>Dose (mg)<input data-f="mg" type="number" inputmode="decimal" step="any" min="0" value="' + esc(m.mg) + '"></label>' +
-        '<label>Prior shots<input data-f="offset" type="number" inputmode="numeric" step="1" min="0" value="' + esc(m.offset) + '"></label></div></div>';
+        '<label>Prior shots<input data-f="offset" type="number" inputmode="numeric" step="1" min="0" value="' + esc(m.offset) + '"></label></div>' +
+        '<div class="medsub"><label>Compounded with<input data-f="cw" list="cw-list-s" autocomplete="off" placeholder="None — e.g. Glycine" value="' + esc(m.compoundedWith) + '"></label></div></div>';
     });
+    html += datalist("cw-list-s");
     html += '<form class="addrow" id="addmed"><input id="newmed" placeholder="Add medication" aria-label="New medication name"><button class="btn" type="submit">Add</button></form>';
     html += "</div>";
 
@@ -589,6 +634,9 @@
         var o = parseInt(e.target.value, 10);
         m.offset = isFinite(o) && o >= 0 ? o : 0;
         e.target.value = m.offset;
+      } else if (f === "cw") {
+        m.compoundedWith = e.target.value.trim();
+        e.target.value = m.compoundedWith;
       }
       save();
     });
@@ -613,7 +661,7 @@
       var name = document.getElementById("newmed").value.trim();
       if (!name) return;
       if (medByName(name)) { toast("That medication already exists"); return; }
-      var m = { id: uid(), name: name, mg: 0, offset: 0 };
+      var m = { id: uid(), name: name, mg: 0, offset: 0, compoundedWith: "" };
       s.meds.push(m);
       if (!s.defaultMedId) s.defaultMedId = m.id;
       save();
@@ -768,7 +816,7 @@
             state.measures = state.measures.concat(newM);
             state.vials = state.vials.concat(newV);
             if (Array.isArray(data.logs)) incoming.settings.meds.forEach(function (m) {
-              if (!medByName(m.name)) state.settings.meds.push({ id: uid(), name: m.name, mg: m.mg, offset: m.offset });
+              if (!medByName(m.name)) state.settings.meds.push({ id: uid(), name: m.name, mg: m.mg, offset: m.offset, compoundedWith: m.compoundedWith });
             });
             if (!state.settings.heightIn && incoming.settings.heightIn) state.settings.heightIn = incoming.settings.heightIn;
           }
@@ -1278,7 +1326,7 @@
         '<div class="dash-sub">' + esc(fmtMg(last.mg) + (last.site ? " · " + last.site : "") + " · " + fmtDate(last.date)) + "</div></a>" +
         (function () {
           var v = activeVial(last.med);
-          if (!v) return "";
+          if (!v) return lotLine(last) ? '<div class="vialline">' + I.vial + "<span>" + esc(lotLine(last)) + "</span></div>" : "";
           var st = vialStatus(v);
           return '<a class="vialline' + (st.warn ? " warn" : "") + '" href="#/vials">' + (st.warn ? I.alert : I.vial) +
             "<span>Vial" + (v.lot ? " " + esc(v.lot) : "") + (st.text ? " · " + esc(st.text) : "") + "</span></a>";
@@ -1469,8 +1517,12 @@
         kv("Last dose", fmtDate(last.date) + (last.site ? " · " + last.site : "")) +
         kv("Total doses", logs.length + " since " + fmtDate(logs[0].date)) +
         (avgGap ? kv("Dose interval", "avg " + num(avgGap, 1).replace(/\.0$/, "") + " days (last " + gaps.length + ")") : "") +
-        (v ? kv("Vial", [v.strength ? num(v.strength, 2).replace(/\.?0+$/, "") + " mg/mL" : "", v.compoundedWith ? "with " + v.compoundedWith : "",
-          v.lot ? "lot " + v.lot : "", v.pharmacy, v.bud ? "use by " + fmtDate(v.bud) : ""].filter(Boolean).join(" · ")) : "") +
+        (function () {
+          var cw = last.compoundedWith || (v && v.compoundedWith), lot = last.lot || (v && v.lot);
+          var parts = [v && v.strength ? num(v.strength, 2).replace(/\.?0+$/, "") + " mg/mL" : "", cw ? "with " + cw : "",
+            lot ? "lot " + lot : "", v ? v.pharmacy : "", v && v.bud ? "use by " + fmtDate(v.bud) : ""].filter(Boolean);
+          return parts.length ? kv("Vial", parts.join(" · ")) : "";
+        })() +
         "</dl>";
     } else html += "<p>No doses logged.</p>";
     html += "</section>";
@@ -1483,6 +1535,22 @@
           return "<tr" + (sw ? ' class="switch"' : "") + "><td>" + esc(p.label) + (sw || i === 0 ? '<span class="tmed">' + esc(p.med) + "</span>" : "") +
             "</td><td>" + esc(shortDate(p.start) + (p.end !== p.start ? " – " + shortDate(p.end) : "")) + "</td><td>" + p.shots + "</td><td>" +
             (p.change != null ? esc(signed(p.change, 1) + " lb") : "—") + "</td></tr>";
+        }).join("") + "</tbody></table></section>";
+    }
+
+    // Lots (for recalls)
+    var lots = [];
+    logs.forEach(function (l) {
+      if (!l.lot) return;
+      var g = lots.filter(function (x) { return x.lot === l.lot && x.med === l.med; })[0];
+      if (!g) lots.push(g = { lot: l.lot, med: l.med, cw: {}, n: 0, first: l.date, last: l.date });
+      g.n++; g.last = l.date; if (l.compoundedWith) g.cw[l.compoundedWith] = true;
+    });
+    if (lots.length) {
+      html += '<section><h3>Vial lots</h3><table class="tbl"><thead><tr><th>Lot #</th><th>Compounded with</th><th>Doses</th><th>Dates</th></tr></thead><tbody>' +
+        lots.map(function (g) {
+          return "<tr><td>" + esc(g.lot) + '<span class="tmed">' + esc(g.med) + "</span></td><td>" + esc(Object.keys(g.cw).join(", ") || "—") +
+            "</td><td>" + g.n + "</td><td>" + esc(shortDate(g.first) + (g.last !== g.first ? " – " + shortDate(g.last) : "")) + "</td></tr>";
         }).join("") + "</tbody></table></section>";
     }
 
