@@ -98,6 +98,8 @@
         intervalDays: 7,
         heightIn: null,
         goalLb: null,
+        startLb: null,
+        startDate: "",
         effectOptions: DEFAULT_EFFECTS.slice(),
         reportNotes: ""
       }
@@ -162,6 +164,8 @@
         intervalDays: Math.max(1, parseInt(st.intervalDays, 10) || 7),
         heightIn: Number(st.heightIn) > 0 ? Number(st.heightIn) : null,
         goalLb: Number(st.goalLb) > 0 ? Number(st.goalLb) : null,
+        startLb: Number(st.startLb) > 0 ? Number(st.startLb) : null,
+        startDate: st.startDate ? String(st.startDate).slice(0, 10) : "",
         effectOptions: Array.isArray(st.effectOptions) ? st.effectOptions.map(String).filter(Boolean) : DEFAULT_EFFECTS.slice(),
         reportNotes: String(st.reportNotes || "")
       }
@@ -523,6 +527,10 @@
       '<div class="field"><span class="label">Height (used for BMI)</span><div class="inline">' +
       '<input id="hft" type="number" inputmode="numeric" min="0" step="1" aria-label="Height feet" placeholder="5" value="' + esc(ft) + '"><span class="unit">ft</span>' +
       '<input id="hin" type="number" inputmode="decimal" min="0" max="11.9" step="any" aria-label="Height inches" placeholder="10" value="' + esc(inch) + '"><span class="unit">in</span></div></div>' +
+      '<div class="field"><span class="label">Starting weight — from before you began, so totals count from the very beginning</span><div class="inline">' +
+      '<input id="startlb" type="number" inputmode="decimal" min="0" step="any" placeholder="Optional" aria-label="Starting weight in lb" value="' + esc(s.startLb || "") + '"><span class="unit">lb</span>' +
+      '<input id="startdate" type="date" aria-label="Date of starting weight" value="' + esc(s.startDate) + '"></div>' +
+      '<p class="hint">Leave blank to count from your first weigh-in. The date is optional; with it, the start shows on your weight chart.</p></div>' +
       '<div class="field"><label for="goal">Goal weight</label><div class="inline"><input id="goal" type="number" inputmode="decimal" min="0" step="any" placeholder="Optional" value="' + esc(s.goalLb || "") + '"><span class="unit">lb</span></div></div></div>';
 
     html += '<div class="section-title">Side effects</div><div class="panel" id="effects">' +
@@ -670,6 +678,16 @@
       s.heightIn = total > 24 && total < 108 ? total : null;
       save();
     }
+    document.getElementById("startlb").addEventListener("change", function (e) {
+      var v = parseFloat(e.target.value);
+      s.startLb = v > 0 ? v : null;
+      e.target.value = s.startLb || "";
+      save();
+    });
+    document.getElementById("startdate").addEventListener("change", function (e) {
+      s.startDate = e.target.value || "";
+      save();
+    });
     document.getElementById("goal").addEventListener("change", function (e) {
       var v = parseFloat(e.target.value);
       s.goalLb = v > 0 ? v : null;
@@ -895,11 +913,30 @@
     xs.forEach(function (x, i) { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) * (x - mx); });
     return sxx ? { perDay: sxy / sxx, from: pts[0].date } : null;
   }
+  // Starting weight from Settings if set, otherwise the first weigh-in.
+  function startPoint() {
+    var st = state.settings, first = byDate(state.weights, false)[0] || null;
+    if (st.startLb) return { lb: st.startLb, date: st.startDate || null, baseline: true };
+    return first;
+  }
+  // Weigh-ins for charts, with the starting weight in front when it has an earlier date.
+  function weightSeries() {
+    var ws = byDate(state.weights, false), pts = ws.map(function (w) { return { date: w.date, v: w.lb }; });
+    var sp = startPoint();
+    if (sp && sp.baseline && sp.date && (!ws.length || sp.date < ws[0].date)) pts.unshift({ date: sp.date, v: sp.lb });
+    return pts;
+  }
+  function sinceText(sp) {
+    if (!sp.date) return "since start";
+    var d = parseISO(sp.date);
+    return "since " + d.toLocaleDateString("en-US", d.getFullYear() === new Date().getFullYear() ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
+  }
   function goalInfo() {
     var ws = byDate(state.weights, false), goal = state.settings.goalLb;
     if (!ws.length) return null;
-    var first = ws[0], last = ws[ws.length - 1];
-    var info = { start: first, current: last, lost: first.lb - last.lb, pct: (first.lb - last.lb) / first.lb * 100, goal: goal };
+    var first = startPoint(), last = ws[ws.length - 1];
+    var info = { start: first, current: last, lost: first.lb - last.lb, pct: (first.lb - last.lb) / first.lb * 100, goal: goal,
+      hasChange: !!first.baseline || ws.length > 1 };
     if (goal) {
       info.toGo = last.lb - goal;
       info.progress = first.lb > goal ? Math.max(0, Math.min(1, (first.lb - last.lb) / (first.lb - goal))) : 1;
@@ -1030,7 +1067,7 @@
     html += '<div class="stats">' +
       stat("Current", num(last.lb, 1), "lb", shortDate(last.date)) +
       (b ? stat("BMI", num(b, 1), "", bmiClass(b)) : stat("BMI", "—", "", '<a href="#/settings">Set height</a>', true)) +
-      stat("Lost", ws.length > 1 ? num(gi.pct, 1) : "—", ws.length > 1 ? "%" : "", ws.length > 1 ? signed(-gi.lost, 1) + " lb total" : "") +
+      stat("Lost", gi.hasChange ? num(gi.pct, 1) : "—", gi.hasChange ? "%" : "", gi.hasChange ? signed(-gi.lost, 1) + " lb " + sinceText(gi.start) : "") +
       "</div>";
     html += goalPanel(gi);
     html += '<div class="panel chart-panel"><h2>Weight (lb)</h2><div class="chart" id="chart"></div>' +
@@ -1045,7 +1082,7 @@
         (prev ? "<span>" + esc(delta(w.lb - prev.lb, 1, "lb")) + "</span>" : "<span>first entry</span>") + "</div></div></a>";
     });
     app.innerHTML = html;
-    drawChart(document.getElementById("chart"), ws.map(function (w) { return { date: w.date, v: w.lb }; }), "lb", 1, "Weight", doseMarks());
+    drawChart(document.getElementById("chart"), weightSeries(), "lb", 1, "Weight", doseMarks());
   }
 
   function goalPanel(gi) {
@@ -1258,14 +1295,14 @@
     var ws = byDate(state.weights, false);
     html += '<section class="dash">' + dashHead("Weight", "scale", "#/weight", "#/weight/new", "Add weigh-in");
     if (ws.length) {
-      var lw = ws[ws.length - 1], fw = ws[0], pw = ws[ws.length - 2], b = bmi(lw.lb);
+      var lw = ws[ws.length - 1], pw = ws[ws.length - 2], b = bmi(lw.lb), hg = goalInfo();
       html += '<a class="dash-body dash-split" href="#/weight"><div>' +
         '<div class="dash-big">' + esc(num(lw.lb, 1)) + '<span class="stat-unit"> lb</span></div>' +
         '<div class="dash-sub">' + esc(fmtDate(lw.date)) + (pw ? " · " + esc(delta(lw.lb - pw.lb, 1, "lb")) + " vs previous" : "") + "</div></div>" +
-        sparkline(ws.slice(-20).map(function (w) { return w.lb; })) + "</a>" +
+        sparkline(weightSeries().slice(-20).map(function (p) { return p.v; })) + "</a>" +
         '<div class="minis">' +
         mini("BMI", b ? num(b, 1) : "—", b ? bmiClass(b) : "set height") +
-        mini("Lost", ws.length > 1 ? num((fw.lb - lw.lb) / fw.lb * 100, 1) + "%" : "—", ws.length > 1 ? signed(lw.lb - fw.lb, 1) + " lb" : "") +
+        mini("Lost", hg.hasChange ? num(hg.pct, 1) + "%" : "—", hg.hasChange ? signed(-hg.lost, 1) + " lb" : "") +
         (state.settings.goalLb ?
           mini("To goal", lw.lb > state.settings.goalLb ? num(lw.lb - state.settings.goalLb, 1) + " lb" : "Reached", "goal " + num(state.settings.goalLb, 1).replace(/\.0$/, "")) :
           mini("Weigh-ins", String(ws.length))) + "</div>";
@@ -1454,12 +1491,22 @@
     if (ws.length) {
       var b0 = bmi(gi.start.lb), b1 = bmi(gi.current.lb), tr = weightTrend(42);
       html += '<dl class="kv">' +
-        kv("Starting", num(gi.start.lb, 1) + " lb (" + fmtDate(gi.start.date) + ")" + (b0 ? " · BMI " + num(b0, 1) : "")) +
+        kv("Starting", num(gi.start.lb, 1) + " lb" + (gi.start.date ? " (" + fmtDate(gi.start.date) + ")" : "") + (b0 ? " · BMI " + num(b0, 1) : "")) +
+        (function () {
+          if (!logs.length || !gi.start.baseline) return "";
+          var w = weightAt(logs[0].date);
+          return w ? kv("At first dose", num(w.lb, 1) + " lb (" + fmtDate(w.date) + ") · " + signed(w.lb - gi.start.lb, 1) + " lb before starting medication") : "";
+        })() +
         kv("Current", num(gi.current.lb, 1) + " lb (" + fmtDate(gi.current.date) + ")" + (b1 ? " · BMI " + num(b1, 1) + " " + bmiClass(b1) : "")) +
-        (ws.length > 1 ? kv("Total change", signed(-gi.lost, 1) + " lb (" + signed(-gi.pct, 1) + "% of body weight)") : "") +
+        (gi.hasChange ? kv("Total change", signed(-gi.lost, 1) + " lb (" + signed(-gi.pct, 1) + "% of body weight)") : "") +
+        (function () {
+          if (!logs.length || !gi.start.baseline) return "";
+          var w = weightAt(logs[0].date);
+          return w && w.date < gi.current.date ? kv("Since first dose", signed(gi.current.lb - w.lb, 1) + " lb (" + signed((gi.current.lb - w.lb) / w.lb * 100, 1) + "%)") : "";
+        })() +
         (tr ? kv("Recent pace", signed(tr.perDay * 7, 1) + " lb/week since " + fmtDate(tr.from)) : "") +
         (gi.goal ? kv("Goal", num(gi.goal, 1).replace(/\.0$/, "") + " lb" + (gi.toGo > 0 ? " · " + num(gi.toGo, 1) + " lb to go" : " · reached")) : "") +
-        "</dl>" + (ws.length > 1 ? '<div class="chart" id="rchart"></div>' : "");
+        "</dl>" + (weightSeries().length > 1 ? '<div class="chart" id="rchart"></div>' : "");
     } else html += "<p>No weigh-ins logged.</p>";
     html += "</section>";
 
@@ -1533,7 +1580,7 @@
       else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast("Copied to clipboard"); });
     });
     var rc = document.getElementById("rchart");
-    if (rc) drawChart(rc, ws.map(function (w) { return { date: w.date, v: w.lb }; }), "lb", 1, "Weight", doseMarks());
+    if (rc) drawChart(rc, weightSeries(), "lb", 1, "Weight", doseMarks());
   }
   function kv(k, v) { return "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>"; }
 

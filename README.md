@@ -20,6 +20,7 @@ A tab bar at the bottom switches between Home, Shots, Weight, Measure and Settin
   - Injection sites: the rotation order. Move sites up or down, rename, add or remove them. Renaming a medication or site also updates your past logs.
   - Days between shots: drives the "next shot due" banner.
   - Height: used to calculate BMI.
+  - Starting weight (optional, with an optional date): your weight from before you began, for example before starting medication. Weight lost, % of body weight lost, goal progress and the doctor report all count from it. The report also shows how much you lost before your first dose, and how much since.
   - Export or import a JSON backup, or delete all data. If the app already has data, an import only adds entries that are missing (shots are matched by date and medication; weigh-ins and measurements by date) and keeps your settings.
 
 ## Hosting (GitHub Pages)
