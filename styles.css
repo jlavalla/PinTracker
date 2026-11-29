@@ -550,3 +550,5 @@ body.has-tabs #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .report section { margin-top: 14px; }
   .chart .tip, .chart .hover { display: none; }
 }
+
+.medsub + .medsub { margin-top: 10px; }
