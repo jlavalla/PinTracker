@@ -552,3 +552,5 @@ body.has-tabs #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 
 .medsub + .medsub { margin-top: 10px; }
+
+.hint.ok { color: var(--ok); font-weight: 600; }
