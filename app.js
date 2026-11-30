@@ -571,7 +571,8 @@
     html += '<div class="section-title">Body</div><div class="panel">' +
       '<div class="field"><span class="label">Height (used for BMI)</span><div class="inline">' +
       '<input id="hft" type="number" inputmode="numeric" min="0" step="1" aria-label="Height feet" placeholder="5" value="' + esc(ft) + '"><span class="unit">ft</span>' +
-      '<input id="hin" type="number" inputmode="decimal" min="0" max="11.9" step="any" aria-label="Height inches" placeholder="10" value="' + esc(inch) + '"><span class="unit">in</span></div></div>' +
+      '<input id="hin" type="number" inputmode="decimal" min="0" max="11.9" step="any" aria-label="Height inches" placeholder="10" value="' + esc(inch) + '"><span class="unit">in</span></div>' +
+      '<p class="hint" id="hstatus" role="status"></p></div>' +
       '<div class="field"><span class="label">Starting weight — from before you began, so totals count from the very beginning</span><div class="inline">' +
       '<input id="startlb" type="number" inputmode="decimal" min="0" step="any" placeholder="Optional" aria-label="Starting weight in lb" value="' + esc(s.startLb || "") + '"><span class="unit">lb</span>' +
       '<input id="startdate" type="date" aria-label="Date of starting weight" value="' + esc(s.startDate) + '"></div>' +
@@ -719,13 +720,29 @@
     });
 
     // Height
-    function saveHeight() {
-      var f = parseFloat(document.getElementById("hft").value) || 0;
-      var i = parseFloat(document.getElementById("hin").value) || 0;
-      var total = f * 12 + i;
-      s.heightIn = total > 24 && total < 108 ? total : null;
-      save();
+    function heightStatus() {
+      var el = document.getElementById("hstatus");
+      if (!s.heightIn) { el.textContent = "Not set — BMI needs your height."; el.className = "hint"; return; }
+      var ft = Math.floor(s.heightIn / 12), inch = Math.round((s.heightIn - ft * 12) * 10) / 10;
+      var lw = byDate(state.weights, true)[0], b = lw ? bmi(lw.lb) : null;
+      el.textContent = "✓ Saved: " + ft + " ft " + inch + " in" + (b ? " · BMI " + num(b, 1) + " at your latest weight" : "");
+      el.className = "hint ok";
     }
+    function saveHeight() {
+      var fRaw = document.getElementById("hft").value, iRaw = document.getElementById("hin").value;
+      if (fRaw === "" && iRaw === "") { s.heightIn = null; save(); heightStatus(); return; }
+      var f = parseFloat(fRaw) || 0, i = parseFloat(iRaw) || 0;
+      // Accept total inches typed into either box (e.g. 69), or a whole height in feet like 5.75.
+      var total = f > 9 && !i ? f : f * 12 + i;
+      if (total > 36 && total < 96) {
+        s.heightIn = total; save(); heightStatus();
+      } else {
+        var el = document.getElementById("hstatus");
+        el.textContent = "That doesn't look like a height. Enter feet in the first box and inches in the second (e.g. 5 and 9).";
+        el.className = "hint warntext";
+      }
+    }
+    heightStatus();
     document.getElementById("startlb").addEventListener("change", function (e) {
       var v = parseFloat(e.target.value);
       s.startLb = v > 0 ? v : null;
@@ -769,8 +786,10 @@
       s.effectOptions.push(nn); save(); renderSettings();
     });
 
-    document.getElementById("hft").addEventListener("change", saveHeight);
-    document.getElementById("hin").addEventListener("change", saveHeight);
+    ["hft", "hin"].forEach(function (id) {
+      document.getElementById(id).addEventListener("input", saveHeight);
+      document.getElementById(id).addEventListener("change", saveHeight);
+    });
 
     // Data
     document.getElementById("export").addEventListener("click", function () {
@@ -800,6 +819,10 @@
           if (empty && Array.isArray(data.logs) && data.settings) {
             msg = "Import " + describe(incoming.logs.length, incoming.weights.length, incoming.measures.length) + " and settings from this backup?";
             if (!confirm(msg)) return;
+            var keep = state.settings;
+            ["heightIn", "goalLb", "startLb", "startDate"].forEach(function (k) {
+              if (keep[k] && !incoming.settings[k]) incoming.settings[k] = keep[k];
+            });
             state = incoming;
           } else {
             var newLogs = notIn(incoming.logs, state.logs, function (l) { return l.date + "|" + l.med; });
